@@ -59,6 +59,25 @@ public sealed partial class MainPage : Page
         SelectorHost.Children.Clear();
         SelectorHost.Children.Add(_selector);
         ResultBox.Text = string.Empty;
+
+        // 选择器只在应用注册了取清单回调后才返回清单（未注册时 GetResult 抛异常）。
+        _selector.ResultRequested += OnResultRequested;
+        _selector.OpenResultGate();
+        _selector.Faulted += ex => App.LogCrash("Selector", ex);
+    }
+
+    /// <summary>应用侧回调：收到选择器的取清单请求后，自行决定返回什么。</summary>
+    private SelectorResult OnResultRequested(SelectorResultRequest request)
+    {
+        SelectorResult all = _selector!.BuildResult();
+        if (request.Extensions.Count == 0)
+        {
+            return all;
+        }
+
+        var wanted = new HashSet<string>(request.Extensions.Select(e => "." + e.TrimStart('.').ToLowerInvariant()));
+        List<string> filtered = [.. all.Items.Where(p => wanted.Contains(System.IO.Path.GetExtension(p).ToLowerInvariant()))];
+        return all with { Items = filtered };
     }
 
     private void ApplyExtensions()
@@ -69,6 +88,7 @@ public sealed partial class MainPage : Page
     private void GetResult_Click(object sender, RoutedEventArgs e)
     {
         SelectorResult result = _selector?.GetResult() ?? throw new InvalidOperationException("选择器未初始化");
-        ResultBox.Text = string.Join(Environment.NewLine + "  ", $"共 {result.Items.Count} 项：", result.Items);
+        // 显式用 List<string> 重载：IEnumerable<string> 会被解析到 params object[]，输出类型名而不是列表。
+        ResultBox.Text = string.Join(Environment.NewLine + "  ", new List<string>(result.Items).Prepend($"共 {result.Items.Count} 项："));
     }
 }

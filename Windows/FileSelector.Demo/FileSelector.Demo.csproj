@@ -17,6 +17,13 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
   </PropertyGroup>
 
+  <Target Name="SyncCoreBinary" BeforeTargets="Build;Publish">
+    <!-- 构建前把 Rust 内核最新产物覆盖到 FileSelector.Core\native，避免发布目录用到旧 DLL -->
+    <Copy SourceFiles="..\..\Core\file-selector-core\target\release\file_selector_core.dll"
+          DestinationFiles="$(MSBuildThisFileDirectory)..\FileSelector.Core\native\file_selector_core.dll"
+          Condition="Exists('..\..\Core\file-selector-core\target\release\file_selector_core.dll')" />
+  </Target>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(WindowsAppSDKVersion)" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4654" />
