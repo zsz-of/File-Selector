@@ -134,6 +134,9 @@ internal static class Protocol
     public static string Exclude(ulong source, IEnumerable<ulong> ids) =>
         JsonSerializer.Serialize(new { cmd = "exclude", source, ids }, Json);
 
+    public static string Include(ulong source, IEnumerable<ulong> ids) =>
+        JsonSerializer.Serialize(new { cmd = "include", source, ids }, Json);
+
     public static string Rescan(IEnumerable<ulong> ids) => JsonSerializer.Serialize(new { cmd = "rescan", ids }, Json);
 
     public static string SetSort(SortKey key, bool descending) =>
@@ -232,8 +235,14 @@ internal static class Protocol
         return new SelectorSnapshot(state, sources);
     }
 
-    private static T ToEnum<T>(this JsonElement element) where T : struct, Enum =>
-        Enum.Parse<T>(element.GetString() ?? string.Empty, ignoreCase: true);
+    private static T ToEnum<T>(this JsonElement element) where T : struct, Enum
+    {
+        // 内核用 serde rename_all="snake_case" 序列化（如 NoMatch → "no_match"），
+        // 而 Enum.Parse(ignoreCase) 只忽略大小写、不忽略下划线，直接解析会抛
+        // ArgumentException 并在轮询线程杀死进程。这里归一化后再解析。
+        string value = (element.GetString() ?? string.Empty).Replace("_", string.Empty);
+        return Enum.Parse<T>(value, ignoreCase: true);
+    }
 }
 
 /// <summary>内核返回的错误。</summary>

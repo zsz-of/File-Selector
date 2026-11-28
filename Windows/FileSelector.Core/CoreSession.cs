@@ -7,8 +7,8 @@ namespace FileSelector.Core;
 /// </summary>
 public sealed class CoreSession : IDisposable
 {
-    /// <summary>轮询超时：决定 Dispose 的最长等待时间下界。</summary>
-    private const uint PollTimeoutMs = 250;
+    /// <summary>轮询超时：决定 Dispose 的最长等待时间下界，也决定界面刷新的最高频率。</summary>
+    private const uint PollTimeoutMs = 33;
 
     private readonly IntPtr _handle;
     private readonly Thread _poller;
@@ -46,6 +46,8 @@ public sealed class CoreSession : IDisposable
     public int Remove(IEnumerable<ulong> ids) => Call(Protocol.Remove(ids)).GetProperty("removed").GetInt32();
 
     public int Exclude(ulong source, IEnumerable<ulong> ids) => Call(Protocol.Exclude(source, ids)).GetProperty("excluded").GetInt32();
+
+    public int Include(ulong source, IEnumerable<ulong> ids) => Call(Protocol.Include(source, ids)).GetProperty("included").GetInt32();
 
     public int Rescan(IEnumerable<ulong> ids) => Call(Protocol.Rescan(ids)).GetProperty("scheduled").GetInt32();
 
