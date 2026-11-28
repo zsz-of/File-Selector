@@ -1,0 +1,12 @@
+<Project>
+  <!-- File Selector Windows 工程共享属性：版本唯一来源在此与各 csproj -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <WindowsAppSDKVersion>1.7.260224002</WindowsAppSDKVersion>
+  </PropertyGroup>
+</Project>

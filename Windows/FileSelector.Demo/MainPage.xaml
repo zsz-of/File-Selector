@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="FileSelector.Demo.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:FileSelector.Demo"
+    xmlns:selector="using:FileSelector.WinUI"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+    <Grid Padding="20" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="16" RowSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <RadioButtons x:Name="ModeSwitch" Header="模式" MaxColumns="2" SelectedIndex="0">
+                <x:String>输出文件</x:String>
+                <x:String>输出文件夹</x:String>
+            </RadioButtons>
+            <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Text="支持的扩展名（用逗号分隔，留空 = 不限制）" />
+                <TextBox x:Name="ExtensionBox" Text="jpg, png, pdf" PlaceholderText="jpg, png, pdf" />
+            </StackPanel>
+            <NumberBox x:Name="ThreadBox" Grid.Column="2" Header="扫描线程数" Minimum="1" Maximum="32" Value="2" SpinButtonPlacementMode="Inline" Width="160" VerticalAlignment="Bottom" />
+        </Grid>
+
+        <Border Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8" Padding="8">
+            <Grid x:Name="SelectorHost" />
+        </Border>
+
+        <Grid Grid.Row="2" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button Content="获取清单" Click="GetResult_Click" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Top" />
+            <TextBox x:Name="ResultBox" Grid.Column="1" IsReadOnly="True" TextWrapping="NoWrap" AcceptsReturn="True" Height="96" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" />
+        </Grid>
+    </Grid>
+</Page>

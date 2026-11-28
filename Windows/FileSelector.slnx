@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="FileSelector.Core/FileSelector.Core.csproj" />
+  <Project Path="FileSelector.Demo/FileSelector.Demo.csproj" />
+  <Project Path="FileSelector.WinUI/FileSelector.WinUI.csproj" />
+</Solution>

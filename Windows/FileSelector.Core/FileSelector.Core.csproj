@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>FileSelector.Core</RootNamespace>
+    <AssemblyName>FileSelector.Core</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!-- 原生内核：由 build-core.ps1 生成到 native/（已 gitignore），构建时随输出分发 -->
+  <ItemGroup>
+    <None Include="native\file_selector_core.dll" Condition="Exists('native\file_selector_core.dll')" CopyToOutputDirectory="PreserveNewest" Link="file_selector_core.dll" Visible="false" />
+  </ItemGroup>
+
+  <Target Name="FileSelectorEnsureNativeCore" BeforeTargets="Build">
+    <Error Condition="!Exists('native\file_selector_core.dll')"
+           Text="缺少原生内核 native\file_selector_core.dll。原因：尚未编译 Rust 内核。修复：在 Source\Windows 下运行 .\build-core.ps1" />
+  </Target>
+
+</Project>
