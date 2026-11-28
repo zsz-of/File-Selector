@@ -1,0 +1,22 @@
+[package]
+name = "file-selector-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Cross-platform file selection kernel: multi-threaded folder scanning, natural sorting, exclusions and result lists"
+license = "GPL-3.0-or-later"
+
+[lib]
+name = "file_selector_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "unwind"
+strip = true
