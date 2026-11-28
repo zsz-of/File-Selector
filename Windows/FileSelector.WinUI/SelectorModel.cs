@@ -5,6 +5,14 @@ using FileSelector.Core;
 
 namespace FileSelector.WinUI;
 
+/// <summary>
+/// 应用请求清单时选择器交给回调的上下文：包含当前模式与扩展名过滤条件。
+/// 选择器只在收到本请求时才计算并返回清单。
+/// </summary>
+/// <param name="Mode">当前输出模式：文件或文件夹。</param>
+/// <param name="Extensions">应用登记的扩展名过滤条件（不含点）。</param>
+public sealed record SelectorResultRequest(FileSelectorMode Mode, IReadOnlyList<string> Extensions);
+
 /// <summary>文件夹下的一个子项；行对象在文件夹展开时才创建。</summary>
 internal sealed class ChildSlot
 {
@@ -61,12 +69,16 @@ public sealed class SelectorModel : INotifyPropertyChanged, IDisposable
         _session = new CoreSession(options);
         _session.Events += OnCoreEvents;
         _session.SubscriberFaulted += exception => DebugFaulted?.Invoke(exception);
+        Mode = options.Mode == SelectorMode.Files ? FileSelectorMode.Files : FileSelectorMode.Folders;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>界面模型内部出现异常（宿主用于记录日志）。</summary>
     public event Action<Exception>? DebugFaulted;
+
+    /// <summary>当前输出模式：决定返回文件还是文件夹清单。</summary>
+    public FileSelectorMode Mode { get; private set; }
 
     public ObservableCollection<SelectorRow> Rows => _rows;
 
@@ -99,7 +111,12 @@ public sealed class SelectorModel : INotifyPropertyChanged, IDisposable
 
     // ---------------- 命令 ----------------
 
-    public AddPathsResult AddPaths(IReadOnlyList<string> paths, bool folders) => _session.AddPaths(paths, folders ? SourceKind.Folder : SourceKind.File);
+    public AddPathsResult AddPaths(IReadOnlyList<string> paths, bool folders)
+    {
+        AddPathsResult result = _session.AddPaths(paths, folders ? SourceKind.Folder : SourceKind.File);
+        Log($"add paths={paths.Count} folders={folders} -> added={result.Added} duplicates={result.Duplicates} rejected={result.Rejected}");
+        return result;
+    }
 
     public void SetSort(SortKey key)
     {
@@ -153,6 +170,26 @@ public sealed class SelectorModel : INotifyPropertyChanged, IDisposable
         return _selectedSources.Contains(row.SourceId) || (row.IsFolder && row.SelectionState == true);
     }
 
+    /// <summary>按勾选内容拆成「非排除项」与「排除项」两组，供右键菜单分别操作。</summary>
+    public (List<SelectorRow> Excluded, List<SelectorRow> Active) SplitSelection(IReadOnlyList<SelectorRow> selection)
+    {
+        var excluded = new List<SelectorRow>();
+        var active = new List<SelectorRow>();
+        foreach (SelectorRow row in selection)
+        {
+            if (row.Status == RowStatus.Excluded)
+            {
+                excluded.Add(row);
+            }
+            else
+            {
+                active.Add(row);
+            }
+        }
+
+        return (excluded, active);
+    }
+
     /// <summary>
     /// 右键某行：若该行未勾选，则清空勾选并只勾选它。返回当前勾选涉及的行（含折叠文件夹的子项）。
     /// </summary>
@@ -160,8 +197,7 @@ public sealed class SelectorModel : INotifyPropertyChanged, IDisposable
     {
         if (!IsRowSelected(row))
         {
-            SetAllSelected(false);
-            SetRowSelected(row, true);
+            SelectSingle(row);
         }
 
         var selected = new List<SelectorRow>();
@@ -194,6 +230,27 @@ public sealed class SelectorModel : INotifyPropertyChanged, IDisposable
         }
 
         return selected;
+    }
+
+    /// <summary>还原排除项：把勾选的排除子项恢复为有效项。</summary>
+    public int Restore(IReadOnlyList<SelectorRow> rows)
+    {
+        int restored = 0;
+        foreach (IGrouping<ulong, SelectorRow> group in rows.Where(r => r.IsChild).GroupBy(r => r.SourceId))
+        {
+            restored += _session.Include(group.Key, group.Select(r => r.ItemId));
+        }
+
+        UpdateSelections();
+        return restored;
+    }
+
+    /// <summary>单击某一行：清空其它勾选，只勾选它。</summary>
+    public void SelectSingle(SelectorRow row)
+    {
+        SetAllSelected(false);
+        SetRowSelected(row, true);
+        UpdateSelections();
     }
 
     /// <summary>勾选项全部是顶层文件夹时才提供「重新扫描」。</summary>
@@ -258,8 +315,11 @@ public sealed class SelectorModel : INotifyPropertyChanged, IDisposable
 
     internal void RowSelectionChanged(SelectorRow row, bool? value)
     {
-        if (value is null)
+        if (value is null || _updatingSelections)
         {
+            // 投影期间 XAML TwoWay 绑定会把值写回来；此时必须忽略，否则形成
+            // UpdateSelections → PropertyChanged → setter → UpdateSelections 的递归，
+            // 大列表（上万行）会直接把栈耗尽（0xc00000fd）。
             return;
         }
 
@@ -320,7 +380,8 @@ public sealed class SelectorModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private void SetAllSelected(bool selected)
+    /// <summary>全选 / 取消全选（含排除项：取消时不勾选排除项，全选时只勾选非排除项）。</summary>
+    public void SetAllSelected(bool selected)
     {
         _selectedSources.Clear();
         _selectedChildren.Clear();
@@ -344,8 +405,31 @@ public sealed class SelectorModel : INotifyPropertyChanged, IDisposable
         UpdateSelections();
     }
 
-    /// <summary>把勾选集合投影到每一行与表头。</summary>
+    /// <summary>把勾选集合投影到每一行与表头。投影期间的回写一律忽略（见 RowSelectionChanged）。</summary>
     private void UpdateSelections()
+    {
+        if (_updatingSelections)
+        {
+            return;
+        }
+
+        _updatingSelections = true;
+        try
+        {
+            ProjectSelections();
+        }
+        finally
+        {
+            _updatingSelections = false;
+        }
+    }
+
+    /// <summary>当前正在把勾选集合投影到行与表头；期间忽略所有回写事件。</summary>
+    public bool IsProjectingSelections => _updatingSelections;
+
+    private bool _updatingSelections;
+
+    private void ProjectSelections()
     {
         bool any = false;
         bool all = true;
@@ -367,19 +451,21 @@ public sealed class SelectorModel : INotifyPropertyChanged, IDisposable
                 bool pickedChild = _selectedChildren.Contains((node.Item.Id, slot.Item.Id));
                 if (slot.Item.Excluded)
                 {
-                    pickedChild = false;
-                    _selectedChildren.Remove((node.Item.Id, slot.Item.Id));
-                }
-                else
-                {
-                    live++;
-                    picked += pickedChild ? 1 : 0;
+                    // 排除项仍参与勾选判定：被勾选的排除项让文件夹显示「部分选择」，
+                    // 但不计入 live/picked，不影响全选态与「已添加」语义。
+                    slot.Row?.SetSelectionState(pickedChild, true);
+                    continue;
                 }
 
-                slot.Row?.SetSelectionState(pickedChild, !slot.Item.Excluded);
+                live++;
+                picked += pickedChild ? 1 : 0;
+
+                slot.Row?.SetSelectionState(pickedChild, true);
             }
 
-            bool? state = live == 0 ? false : picked == 0 ? false : picked == live ? true : null;
+            bool? state = live == 0
+                ? node.Children.Any(slot => _selectedChildren.Contains((node.Item.Id, slot.Item.Id)))
+                : picked == 0 ? false : picked == live ? true : null;
             node.Row.SetSelectionState(state, live > 0);
             if (live > 0)
             {
@@ -398,14 +484,67 @@ public sealed class SelectorModel : INotifyPropertyChanged, IDisposable
 
     // ---------------- 事件回放 ----------------
 
+    private static void Log(string message)
+    {
+        try
+        {
+            System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fs-diag.log"), $"[{System.DateTime.Now:HH:mm:ss.fff}] {message}{System.Environment.NewLine}");
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    private readonly Queue<CoreEvent> _pendingEvents = new();
+    private bool _applyingEvents;
+
     private void OnCoreEvents(IReadOnlyList<CoreEvent> events)
     {
-        if (_dispatcher.TryEnqueue(() => Apply(events)))
+        // 同一批里的「扫描中」和「已添加」不能在一次布局中连续应用；
+        // 每个事件独立排队，让中间状态有机会绘制。
+        foreach (CoreEvent coreEvent in events)
+        {
+            _pendingEvents.Enqueue(coreEvent);
+        }
+
+        Log($"poll batch={events.Count} queued={_pendingEvents.Count}");
+        if (_applyingEvents)
         {
             return;
         }
 
-        DebugFaulted?.Invoke(new InvalidOperationException("无法把内核事件投递到界面线程"));
+        _applyingEvents = true;
+        if (!_dispatcher.TryEnqueue(ApplyNextEvent))
+        {
+            _applyingEvents = false;
+            _pendingEvents.Clear();
+            DebugFaulted?.Invoke(new InvalidOperationException("无法把内核事件投递到界面线程"));
+        }
+    }
+
+    private async void ApplyNextEvent()
+    {
+        if (_disposed)
+        {
+            _pendingEvents.Clear();
+            _applyingEvents = false;
+            return;
+        }
+
+        if (_pendingEvents.Count > 0)
+        {
+            // 把状态变化拆到不同渲染帧，不阻塞 UI 线程，也不人为拖延内核扫描。
+            await Task.Delay(16);
+            Apply([_pendingEvents.Dequeue()]);
+        }
+
+        if (_pendingEvents.Count > 0)
+        {
+            _dispatcher.TryEnqueue(ApplyNextEvent);
+            return;
+        }
+
+        _applyingEvents = false;
     }
 
     private void Apply(IReadOnlyList<CoreEvent> events)
@@ -419,6 +558,7 @@ public sealed class SelectorModel : INotifyPropertyChanged, IDisposable
         {
             foreach (CoreEvent coreEvent in events)
             {
+                Log($"apply {coreEvent.GetType().Name} {coreEvent}");
                 switch (coreEvent)
                 {
                     case SourcesSpliced spliced:
@@ -475,6 +615,7 @@ public sealed class SelectorModel : INotifyPropertyChanged, IDisposable
 
     private void ApplyChanged(SourcesChanged changed)
     {
+        Log($"changed index={changed.Index} status={changed.Item.Status}");
         if (changed.Index >= _sources.Count)
         {
             return;

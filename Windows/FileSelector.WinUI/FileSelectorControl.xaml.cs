@@ -1,3 +1,4 @@
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
@@ -31,6 +32,63 @@ public sealed partial class FileSelectorControl : UserControl
     /// <summary>界面模型内部异常（宿主记录日志用）。</summary>
     public event Action<Exception>? Faulted;
 
+    /// <summary>应用通过本委托决定返回什么：选择器不主动给出清单。</summary>
+    public delegate SelectorResult ResultRequestedHandler(SelectorResultRequest request);
+
+    /// <summary>应用注册后才可通过 <see cref="GetResult"/> 取清单；未注册时调用会被拒绝。</summary>
+    public event ResultRequestedHandler? ResultRequested;
+
+    private bool _resultGateClosed = true;
+
+    /// <summary>
+    /// 关闭取清单闸门：之后 <see cref="GetResult"/> 一律拒绝，直到应用再次注册 <see cref="ResultRequested"/>。
+    /// </summary>
+    public void CloseResultGate() => _resultGateClosed = true;
+
+    /// <summary>
+    /// 打开取清单闸门（等价于应用登记了取清单意图）。
+    /// </summary>
+    public void OpenResultGate() => _resultGateClosed = false;
+
+    /// <summary>
+    /// 最终清单：模式一为文件路径，模式二为文件夹路径。排除项与不支持的输入源不在其中。
+    /// 仅当应用已注册 <see cref="ResultRequested"/> 且未调用 <see cref="CloseResultGate"/> 时才返回。
+    /// </summary>
+    public SelectorResult GetResult()
+    {
+        EnsureModel();
+        if (_resultGateClosed || ResultRequested is null)
+        {
+            throw new InvalidOperationException(
+                "请先注册 FileSelectorControl.ResultRequested 并调用 OpenResultGate()，选择器才会返回清单。");
+        }
+
+        // 先算好清单，再交给应用决定是否采用；应用可在此过滤、改写。
+        return ResultRequested(new SelectorResultRequest(_model!.Mode, _extensions)) is SelectorResult result
+            ? result
+            : _model!.GetResult();
+    }
+
+    /// <summary>
+    /// 原始清单（排除项与不支持的输入源已剔除）。只在 <see cref="ResultRequested"/> 回调内调用；
+    /// 这是选择器向应用回传数据的唯一出口。
+    /// </summary>
+    public SelectorResult BuildResult() => _model?.GetResult() ?? throw new InvalidOperationException("请先调用 FileSelectorControl.Initialize(options)。");
+
+    /// <summary>释放内核会话（取消并等待全部扫描线程）。之后控件不可再用，除非再次 <see cref="Initialize"/>。</summary>
+    public void Dispose()
+    {
+        if (_model is null)
+        {
+            return;
+        }
+
+        _model.PropertyChanged -= OnModelPropertyChanged;
+        List.ItemsSource = null;
+        _model.Dispose();
+        _model = null;
+    }
+
     public FileSelectorControl()
     {
         InitializeComponent();
@@ -40,6 +98,7 @@ public sealed partial class FileSelectorControl : UserControl
             new AddDeleteThemeTransition(),
             new RepositionThemeTransition(),
         };
+        List.ContainerContentChanging += OnContainerContentChanging;
         _widths = (ColumnWidths)Resources["ColumnWidthsKey"];
         // ColumnDefinition 不是 FrameworkElement，XAML 绑定不生效：列宽由代码同步到表头与每一行
         _widths.PropertyChanged += (_, _) => ApplyColumnWidths();
@@ -79,27 +138,6 @@ public sealed partial class FileSelectorControl : UserControl
 
     /// <summary>当前是否还有文件夹在排队或扫描。</summary>
     public bool IsBusy => _model?.IsBusy == true;
-
-    /// <summary>最终清单：模式一为文件路径，模式二为文件夹路径。排除项与不支持的输入源不在其中。</summary>
-    public SelectorResult GetResult()
-    {
-        EnsureModel();
-        return _model!.GetResult();
-    }
-
-    /// <summary>释放内核会话（取消并等待全部扫描线程）。之后控件不可再用，除非再次 <see cref="Initialize"/>。</summary>
-    public void Dispose()
-    {
-        if (_model is null)
-        {
-            return;
-        }
-
-        _model.PropertyChanged -= OnModelPropertyChanged;
-        List.ItemsSource = null;
-        _model.Dispose();
-        _model = null;
-    }
 
     private void EnsureModel()
     {
@@ -203,7 +241,17 @@ public sealed partial class FileSelectorControl : UserControl
             return;
         }
 
-        IReadOnlyList<string> paths = await PickerHelper.PickFoldersAsync(this);
+        IReadOnlyList<string> paths;
+        try
+        {
+            paths = await PickerHelper.PickFoldersAsync(this);
+        }
+        catch (Exception ex)
+        {
+            Faulted?.Invoke(ex);
+            return;
+        }
+
         if (paths.Count > 0 && _model is not null)
         {
             _model.AddPaths(paths, folders: true);
@@ -217,7 +265,18 @@ public sealed partial class FileSelectorControl : UserControl
             return;
         }
 
-        IReadOnlyList<string> paths = await PickerHelper.PickFilesAsync(this, _extensions);
+        IReadOnlyList<string> paths;
+        try
+        {
+            paths = await PickerHelper.PickFilesAsync(this, _extensions);
+        }
+        catch (Exception ex)
+        {
+            // async void 里的异常会直接杀进程；对话框失败不应拖垮宿主。
+            Faulted?.Invoke(ex);
+            return;
+        }
+
         if (paths.Count > 0 && _model is not null)
         {
             _model.AddPaths(paths, folders: false);
@@ -242,10 +301,16 @@ public sealed partial class FileSelectorControl : UserControl
     // 表头全选框：点击三态复选框只会得到 true/false/null 之一，统一交给模型重新投影
     private void HeaderCheck_Changed(object sender, RoutedEventArgs e)
     {
-        if (_model is not null && HeaderCheck.IsChecked is bool state && state != _model.HeaderCheckState)
+        if (_model is null || _model.IsProjectingSelections)
         {
-            _model.HeaderCheckState = state;
+            // 投影期间表头 IsChecked 被程序改写，不是用户点击，忽略。
+            return;
         }
+
+        // 三态复选框点击时 WinUI 先把 IsChecked 置 true 再派发 Checked，
+        // 若沿用旧值判断会把「半选 → 点击」误判成全选。
+        // 这里以「点击前模型的状态」为准：全选 → 取消全选；其余 → 全选。
+        _model.SetAllSelected(_model.HeaderCheckState is not true);
     }
 
     private void ExpandButton_Click(object sender, RoutedEventArgs e)
@@ -256,16 +321,76 @@ public sealed partial class FileSelectorControl : UserControl
         }
     }
 
-    private void List_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    // ---------------- 行交互 ----------------
+
+    private bool _rightButtonDown;
+
+    private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        SelectorRow? hit = RowOf(e.OriginalSource as DependencyObject);
-        if (_model is null || hit is not SelectorRow row)
+        if (args.ItemContainer is not ListViewItem container)
         {
             return;
         }
 
+        // 在原生项目上接收原始指针事件，绕开模板控件和手势路由的差异。
+        container.AddHandler(PointerPressedEvent, new PointerEventHandler(Row_PointerPressed), true);
+        container.AddHandler(PointerReleasedEvent, new PointerEventHandler(Row_PointerReleased), true);
+        container.AddHandler(PointerCanceledEvent, new PointerEventHandler(Row_PointerCanceled), true);
+    }
+
+    private void Row_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        Microsoft.UI.Input.PointerPoint point = e.GetCurrentPoint(List);
+        if (point.Properties.IsRightButtonPressed)
+        {
+            _rightButtonDown = true;
+            e.Handled = true;
+        }
+    }
+
+    private void Row_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: SelectorRow row } || _model is null)
+        {
+            return;
+        }
+
+        Microsoft.UI.Input.PointerPoint point = e.GetCurrentPoint(List);
+        if (_rightButtonDown)
+        {
+            _rightButtonDown = false;
+            e.Handled = true;
+            // 不能在指针事件处理期间 ShowAt：菜单会在指针捕获释放时被关闭并导致崩溃。
+            // 先确定勾选范围，再把弹出延后到输入处理结束之后。
+            List<SelectorRow> selection = _model.PrepareContextMenu(row);
+            _ = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low,
+                () => OpenContextMenu(selection, point.Position));
+            return;
+        }
+
+        // 单击行始终是单选；复选框与展开按钮保留自己的行为。
+        if (e.OriginalSource is DependencyObject source && (IsWithin<CheckBox>(source) || IsWithin<Button>(source)))
+        {
+            return;
+        }
+
+        _model.SelectSingle(row);
         e.Handled = true;
-        OpenContextMenu(row, e.GetPosition(List));
+    }
+
+    private void Row_PointerCanceled(object sender, PointerRoutedEventArgs e) => _rightButtonDown = false;
+
+    private static bool IsWithin<T>(DependencyObject? source) where T : DependencyObject
+    {
+        for (DependencyObject? current = source; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (current is T)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>行的数据对象不是 DependencyObject：沿可视树找到 ListViewItem 后取其 DataContext。</summary>
@@ -282,32 +407,55 @@ public sealed partial class FileSelectorControl : UserControl
         return null;
     }
 
-    private void OpenContextMenu(SelectorRow row, Point position)
+    private void OpenContextMenu(IReadOnlyList<SelectorRow> selection, Point position)
     {
         SelectorModel model = _model!;
-        List<SelectorRow> selection = model.PrepareContextMenu(row);
-        FontFamily icons = (FontFamily)Application.Current.Resources["SymbolThemeFontFamily"];
+        // 主题资源定义在 UserControl.Resources，必须从本控件查找；
+        // 用 Application.Current.Resources 取会抛 KeyNotFoundException 导致崩溃。
+        FontFamily icons = (FontFamily)Resources["SymbolThemeFontFamily"];
+        Brush danger = (Brush)Resources["FileSelector.Danger.Foreground"];
+        (List<SelectorRow> excluded, List<SelectorRow> active) = model.SplitSelection(selection);
         var menu = new MenuFlyout();
-        if (SelectorModel.CanRescan(selection))
+
+        // 混合勾选时，排除项与非排除项分别给出「还原」与「排除」。
+        if (excluded.Count > 0)
+        {
+            MenuFlyoutItem restore = new()
+            {
+                Text = SelectorText.MenuRestore,
+                Icon = new FontIcon { FontFamily = icons, Glyph = SelectorText.IconRestore },
+            };
+            restore.Click += (_, _) => model.Restore(excluded);
+            menu.Items.Add(restore);
+        }
+
+        if (SelectorModel.CanRescan(active))
         {
             MenuFlyoutItem rescan = new()
             {
                 Text = SelectorText.MenuRescan,
                 Icon = new FontIcon { FontFamily = icons, Glyph = SelectorText.IconRescan },
             };
-            rescan.Click += (_, _) => model.Rescan(selection);
+            rescan.Click += (_, _) => model.Rescan(active);
             menu.Items.Add(rescan);
         }
 
-        MenuFlyoutItem delete = new()
+        if (active.Count > 0)
         {
-            Text = SelectorText.MenuDelete,
-            Icon = new FontIcon { FontFamily = icons, Glyph = SelectorText.IconDelete },
-        };
-        delete.Foreground = (Brush)Application.Current.Resources["FileSelector.Danger.Foreground"];
-        delete.Click += (_, _) => _ = ConfirmDeleteAsync(model, selection);
-        menu.Items.Add(delete);
-        menu.ShowAt(List, position);
+            MenuFlyoutItem delete = new()
+            {
+                Text = SelectorText.MenuDelete,
+                Icon = new FontIcon { FontFamily = icons, Glyph = SelectorText.IconDelete },
+                Foreground = danger,
+            };
+            delete.Click += (_, _) => _ = ConfirmDeleteAsync(model, active);
+            menu.Items.Add(delete);
+        }
+
+        if (menu.Items.Count > 0)
+        {
+            menu.ShowAt(List, position);
+        }
     }
 
     private async Task ConfirmDeleteAsync(SelectorModel model, IReadOnlyList<SelectorRow> selection)

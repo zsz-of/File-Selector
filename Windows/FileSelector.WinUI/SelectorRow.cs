@@ -30,6 +30,7 @@ public static class SelectorText
     public const string SelectAll = "全选";
     public const string MenuDelete = "删除";
     public const string MenuRescan = "重新扫描";
+    public const string MenuRestore = "还原到列表";
     public const string ConfirmDeleteTitle = "确认删除";
     public const string ConfirmDeletePrimary = "删除";
     public const string ConfirmDeleteClose = "取消";
@@ -41,6 +42,10 @@ public static class SelectorText
     public const string StatusUnsupported = "不支持";
     public const string StatusExcluded = "排除项";
     public const string CategoryFolder = "文件夹";
+    public const string CategoryDrive = "分区";
+    public const string CategoryDriveSystem = "系统分区";
+    public const string IconDrive = "\uEDA2";
+    public const string IconDriveSystem = "\uEDF5";
 
     /// <summary>用于测量「状态」列最小宽度的最宽状态文案。</summary>
     public static readonly string[] StatusTexts = [StatusAdded, StatusScanning, StatusQueued, StatusUnsupported, StatusExcluded];
@@ -73,7 +78,7 @@ public static class SelectorText
         _ => "文件",
     };
 
-    /// <summary>文件类型列文案：文件夹写「文件夹」，文件写「类别 · 扩展名」。</summary>
+    /// <summary>文件类型列文案：盘符根写「系统分区/分区」，文件夹写「文件夹」，文件写「类别 · 扩展名」。</summary>
     public static string TypeOf(bool isFolder, FileSelector.Core.FileCategory category, string? ext)
     {
         if (isFolder)
@@ -84,6 +89,15 @@ public static class SelectorText
         string label = CategoryOf(category);
         return string.IsNullOrEmpty(ext) ? label : $"{label} · {ext.ToUpperInvariant()}";
     }
+
+    /// <summary>盘符根路径（形如 <c>C:\</c>）的盘符；否则返回 null。</summary>
+    public static char? DriveLetterOf(string path) =>
+        path.Length == 3 && path[1] == ':' && path[2] == '\\' && char.IsLetter(path[0])
+            ? char.ToUpperInvariant(path[0])
+            : null;
+
+    public static bool IsSystemDriveRoot(char letter) =>
+        letter == char.ToUpperInvariant(Path.GetPathRoot(Environment.SystemDirectory)?.FirstOrDefault() ?? ' ');
 
     public static string IconOf(FileSelector.Core.FileCategory category) => category switch
     {
@@ -103,6 +117,7 @@ public static class SelectorText
     public const string IconFolderOpen = "\uE838";
     public const string IconDelete = "\uE74D";
     public const string IconRescan = "\uE72C";
+    public const string IconRestore = "\uE7B8";
     public const string IconChevronDown = "\uE70D";
     public const string IconChevronRight = "\uE76C";
     public const string IconSortUp = "\uE96E";
@@ -150,6 +165,13 @@ public sealed class SelectorRow : INotifyPropertyChanged
         : this(sourceId, 0, source.Kind == FileSelector.Core.SourceKind.Folder, false, 0, SelectorText.IconOf(source.Category))
     {
         Apply(source);
+        // 盘符根（`C:\`）不是普通文件夹：图标与类型列都要显示成磁盘/分区。
+        if (SelectorText.DriveLetterOf(source.Path) is char letter)
+        {
+            IsDriveRoot = letter;
+            _glyph = SelectorText.IsSystemDriveRoot(letter) ? SelectorText.IconDriveSystem : SelectorText.IconDrive;
+            Raise(nameof(Glyph));
+        }
     }
 
     internal SelectorRow(ulong sourceId, FileItem child)
@@ -170,6 +192,9 @@ public sealed class SelectorRow : INotifyPropertyChanged
     public ulong ItemId { get; }
 
     public bool IsFolder { get; }
+
+    /// <summary>盘符根（<c>C:\</c>）的盘符；普通行返回 null。</summary>
+    public char? IsDriveRoot { get; }
 
     public bool IsChild { get; }
 
@@ -281,9 +306,19 @@ public sealed class SelectorRow : INotifyPropertyChanged
 
     internal void SetSelectionState(bool? state, bool canSelect)
     {
+        // 只在值真正变化时通知：上万行全选时避免给每行都投递冗余 PropertyChanged。
+        bool selectionChanged = state != _selectionState;
+        bool canSelectChanged = canSelect != _canSelect;
         _selectionState = state;
-        CanSelect = canSelect;
-        Raise(nameof(SelectionState));
+        if (canSelectChanged)
+        {
+            CanSelect = canSelect;
+        }
+
+        if (selectionChanged)
+        {
+            Raise(nameof(SelectionState));
+        }
     }
 
     /// <summary>子项行（可复用于折叠后再次展开）。</summary>
@@ -292,8 +327,10 @@ public sealed class SelectorRow : INotifyPropertyChanged
     private void NotifyContentChanged()
     {
         (Stem, Extension) = SelectorText.SplitName(_name, !IsFolder);
-        TypeLabel = SelectorText.TypeOf(IsFolder, _category, _ext);
-        if (!IsFolder)
+        TypeLabel = IsDriveRoot is char drive
+            ? SelectorText.IsSystemDriveRoot(drive) ? SelectorText.CategoryDriveSystem : SelectorText.CategoryDrive
+            : SelectorText.TypeOf(IsFolder, _category, _ext);
+        if (IsDriveRoot is null && !IsFolder)
         {
             _glyph = SelectorText.IconOf(_category);
         }
