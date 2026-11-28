@@ -64,8 +64,12 @@
                     <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
                     <local:StruckDecorationsConverter x:Key="StruckDecorations" />
                     <local:StruckForegroundConverter x:Key="StruckForeground" />
+                    <local:NameColumnWidthConverter x:Key="NameColumnWidth" />
                 </ResourceDictionary>
             </ResourceDictionary.MergedDictionaries>
+
+            <!-- 供 StruckForegroundConverter 用 Application.Current.Resources 查找的应用级画刷 -->
+            <SolidColorBrush x:Key="FileSelector.Danger.DangerBrush" Color="#C42B1C" />
 
             <local:ColumnWidths x:Key="ColumnWidthsKey" />
 
@@ -78,14 +82,6 @@
                 <Setter Property="UseSystemFocusVisuals" Value="False" />
                 <Setter Property="IsTabStop" Value="False" />
                 <Setter Property="Background" Value="Transparent" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="ListViewItem">
-                            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
-                                              HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
             </Style>
 
             <!-- 状态胶囊：深色细边框 + 浅色填充 + 深色文字，椭圆形 -->
@@ -118,7 +114,9 @@
 
             <!-- 列表行：复选框 | 展开按钮 | 图标 | 名称 | 类型 | 状态 -->
             <DataTemplate x:Key="RowTemplate">
-                <Grid Height="40" Margin="{Binding ContentMargin}" Padding="12,0,0,0" Background="Transparent" Loaded="RowGrid_Loaded" Unloaded="RowGrid_Unloaded">
+                <Grid Height="40" Margin="{Binding ContentMargin}" Padding="12,0,0,0" Background="Transparent"
+                      Loaded="RowGrid_Loaded" Unloaded="RowGrid_Unloaded"
+                      PointerPressed="Row_PointerPressed" PointerReleased="Row_PointerReleased" PointerCanceled="Row_PointerCanceled">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="32" />
                         <ColumnDefinition Width="28" />
@@ -143,23 +141,22 @@
                     <FontIcon Grid.Column="2" FontFamily="Segoe Fluent Icons" FontSize="16" Glyph="{Binding Glyph}"
                               VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
-                    <!-- 名称：主体可省略，扩展名始终完整 -->
-                    <Grid Grid.Column="3" Margin="8,0,12,0" VerticalAlignment="Center" ToolTipService.ToolTip="{Binding Path}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource CellTextStyle}" Text="{Binding Stem}"
-                                   TextDecorations="{Binding IsStruck, Converter={StaticResource StruckDecorations}}"
-                                   Foreground="{Binding IsStruck, Converter={StaticResource StruckForeground}}" />
-                        <TextBlock Grid.Column="1" Style="{StaticResource CellTextStyle}" Text="{Binding Extension}"
-                                   TextDecorations="{Binding IsStruck, Converter={StaticResource StruckDecorations}}"
-                                   Foreground="{Binding IsStruck, Converter={StaticResource StruckForeground}}" />
-                    </Grid>
+                    <!-- 名称：中段省略但保留扩展名。
+                         单个 TextBlock 宽度自适应内容，主体与扩展名连写；
+                         省略只作用于主体（Extension Run 不参与截断），
+                         窗口再宽也不会把扩展名推到右侧。 -->
+                    <TextBlock Grid.Column="3" Margin="8,0,12,0" VerticalAlignment="Center"
+                               ToolTipService.ToolTip="{Binding Path}"
+                               TextTrimming="CharacterEllipsis"
+                               TextDecorations="{Binding IsStruck, Converter={StaticResource StruckDecorations}}"
+                               Foreground="{Binding IsStruck, Converter={StaticResource StruckForeground}}">
+                        <Run Text="{Binding Stem}" />
 
+                        <Run Text="{Binding Extension}" />
+                    </TextBlock>
                     <TextBlock Grid.Column="4" Style="{StaticResource CellTextStyle}" Text="{Binding TypeLabel}" />
 
-                    <!-- 状态胶囊 -->
+                    <!-- 状态胶囊：扫描中 / 等待中时在文字后显示 Win11 圆形加载圈 -->
                     <Grid Grid.Column="5" VerticalAlignment="Center">
                         <Border Style="{StaticResource PillStyle}" Visibility="{Binding IsAdded, Converter={StaticResource BoolToVisibility}}"
                                 Background="{ThemeResource FileSelector.Pill.Added.Background}" BorderBrush="{ThemeResource FileSelector.Pill.Added.Border}">
@@ -167,11 +164,19 @@
                         </Border>
                         <Border Style="{StaticResource PillStyle}" Visibility="{Binding IsScanning, Converter={StaticResource BoolToVisibility}}"
                                 Background="{ThemeResource FileSelector.Pill.Scanning.Background}" BorderBrush="{ThemeResource FileSelector.Pill.Scanning.Border}">
-                            <TextBlock Style="{StaticResource PillTextStyle}" Text="{Binding StatusText}" Foreground="{ThemeResource FileSelector.Pill.Scanning.Text}" />
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Style="{StaticResource PillTextStyle}" Text="{Binding StatusText}" Foreground="{ThemeResource FileSelector.Pill.Scanning.Text}" />
+                                <ProgressRing Width="12" Height="12" MinWidth="12" MinHeight="12" IsActive="True"
+                                              Foreground="{ThemeResource FileSelector.Pill.Scanning.Border}" VerticalAlignment="Center" />
+                            </StackPanel>
                         </Border>
                         <Border Style="{StaticResource PillStyle}" Visibility="{Binding IsQueued, Converter={StaticResource BoolToVisibility}}"
                                 Background="{ThemeResource FileSelector.Pill.Queued.Background}" BorderBrush="{ThemeResource FileSelector.Pill.Queued.Border}">
-                            <TextBlock Style="{StaticResource PillTextStyle}" Text="{Binding StatusText}" Foreground="{ThemeResource FileSelector.Pill.Queued.Text}" />
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Style="{StaticResource PillTextStyle}" Text="{Binding StatusText}" Foreground="{ThemeResource FileSelector.Pill.Queued.Text}" />
+                                <ProgressRing Width="12" Height="12" MinWidth="12" MinHeight="12" IsActive="True"
+                                              Foreground="{ThemeResource FileSelector.Pill.Queued.Border}" VerticalAlignment="Center" />
+                            </StackPanel>
                         </Border>
                         <Border Style="{StaticResource PillStyle}" Visibility="{Binding IsUnsupported, Converter={StaticResource BoolToVisibility}}"
                                 Background="{ThemeResource FileSelector.Pill.Red.Background}" BorderBrush="{ThemeResource FileSelector.Pill.Red.Border}">
@@ -182,11 +187,6 @@
                             <TextBlock Style="{StaticResource PillTextStyle}" Text="{Binding StatusText}" Foreground="{ThemeResource FileSelector.Pill.Red.Text}" />
                         </Border>
                     </Grid>
-
-                    <!-- 扫描中的不确定进度条 -->
-                    <ProgressBar Grid.ColumnSpan="7" Height="2" VerticalAlignment="Bottom" Margin="0,0,0,3"
-                                 IsIndeterminate="{Binding IsScanning}"
-                                 Visibility="{Binding IsScanning, Converter={StaticResource BoolToVisibility}}" />
                 </Grid>
             </DataTemplate>
         </ResourceDictionary>
@@ -248,8 +248,7 @@
             <ListView x:Name="List" SelectionMode="None" Padding="0" IsItemClickEnabled="False"
                       CanReorderItems="False" AllowDrop="False"
                       ItemTemplate="{StaticResource RowTemplate}"
-                      ItemContainerStyle="{StaticResource RowItemStyle}"
-                      RightTapped="List_RightTapped" />
+                      ItemContainerStyle="{StaticResource RowItemStyle}" />
         </Grid>
     </Grid>
 </UserControl>
