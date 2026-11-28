@@ -68,6 +68,11 @@ pub enum Request {
         source: u64,
         ids: Vec<u64>,
     },
+    /// 把文件夹下已排除的子项恢复为有效项
+    Include {
+        source: u64,
+        ids: Vec<u64>,
+    },
     /// 重新扫描文件夹（排到队列末尾；旧排除项失效）
     Rescan {
         ids: Vec<u64>,

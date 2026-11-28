@@ -388,6 +388,9 @@ impl EngineState {
             Request::Exclude { source, ids } => {
                 Ok(json!({ "excluded": self.exclude(source, ids)? }))
             }
+            Request::Include { source, ids } => {
+                Ok(json!({ "included": self.include(source, ids)? }))
+            }
             Request::Rescan { ids } => Ok(json!({ "scheduled": self.rescan(&ids) })),
             Request::SetSort { key, descending } => {
                 self.set_sort(SortState { key, descending });
@@ -430,6 +433,11 @@ impl EngineState {
                 continue;
             }
             let mut source = Source::new(self.alloc_id(), kind, path, self.next_seq);
+            // 盘符根没有「文件名」，用「卷标 + 盘符」作为显示名。
+            if let Some(letter) = paths::drive_letter(&source.path) {
+                let label = crate::drive::volume_label(letter);
+                source.set_name(paths::drive_root_name(letter, label.as_deref()));
+            }
             self.next_seq += 1;
             let needs_scan = kind == SourceKind::Folder && !self.allowed.is_empty();
             if needs_scan {
@@ -522,6 +530,48 @@ impl EngineState {
         if !live_after && !scanning {
             self.remove_ids(&[source]);
         }
+        Ok(changed)
+    }
+
+    /// 把已排除的子项恢复为有效项，并重新参与排序。
+    fn include(&mut self, source: u64, ids: Vec<u64>) -> Result<usize, CoreError> {
+        let targets: HashSet<u64> = ids.into_iter().collect();
+        let sort = self.sort;
+        let (changed, ops, items) = {
+            let Some(owner) = self.by_id.get_mut(&source) else {
+                return Err(CoreError::new(
+                    "source_not_found",
+                    format!("source {source} not found"),
+                ));
+            };
+            if owner.kind != SourceKind::Folder {
+                return Err(CoreError::new(
+                    "not_a_folder",
+                    "only folder children can be included",
+                ));
+            }
+            let previous = child_ids(&owner.children);
+            let mut changed = 0usize;
+            let mut changed_ids = HashSet::new();
+            for child in &mut owner.children {
+                if child.excluded && targets.contains(&child.id) {
+                    child.excluded = false;
+                    changed_ids.insert(child.id);
+                    changed += 1;
+                }
+            }
+            if changed == 0 {
+                return Ok(0);
+            }
+            owner.children.sort_by(|a, b| cmp_children(a, b, &sort));
+            let (ops, inserted) = diff_ids(&previous, &child_ids(&owner.children), &changed_ids);
+            let items = inserted
+                .iter()
+                .map(|&position| owner.children[position].view())
+                .collect();
+            (changed, ops, items)
+        };
+        self.emit(Event::ChildrenSpliced { source, ops, items });
         Ok(changed)
     }
 

@@ -9,6 +9,7 @@
 //! - `protocol`：JSON 契约（命令 / 响应 / 事件）
 //! - `ffi`：C ABI 导出
 
+pub mod drive;
 pub mod engine;
 pub mod ffi;
 pub mod filetypes;

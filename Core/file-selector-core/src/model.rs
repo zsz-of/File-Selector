@@ -42,8 +42,8 @@ impl SourceStatus {
 }
 
 /// 「不支持」的原因（供 UI 做提示文案）。
+/// 名称保持单词形式：C# 侧 `Enum.Parse(ignoreCase)` 不认识 serde 的 snake_case 下划线分隔。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum UnsupportedDetail {
     NoMatch,
     Unreadable,
@@ -97,6 +97,11 @@ pub struct Source {
 }
 
 impl Source {
+    /// 覆盖显示名（用于盘符根的「卷标 (C:)」）。
+    pub fn set_name(&mut self, name: String) {
+        self.name = name;
+    }
+
     pub fn new(id: u64, kind: SourceKind, path: String, seq: u64) -> Self {
         let name = paths::file_name(&path).to_string();
         let ext = paths::split_extension(&name).map(str::to_lowercase);

@@ -30,6 +30,25 @@ pub fn file_name(path: &str) -> &str {
     path.rsplit('\\').next().unwrap_or(path)
 }
 
+/// 盘符根（`C:\`）的展示名：调用方通过 <c>drive_label</c> 提供卷标。
+/// 形如 `本地磁盘 (C:)`；无卷标时退化为 `C:`。
+pub fn drive_root_name(letter: char, label: Option<&str>) -> String {
+    match label {
+        Some(text) if !text.is_empty() => format!("{text} ({letter}:)"),
+        _ => format!("({letter}:)"),
+    }
+}
+
+/// 盘符根路径的首字母（大写）。
+pub fn drive_letter(path: &str) -> Option<char> {
+    let bytes = path.as_bytes();
+    if bytes.len() == 3 && bytes[1] == b':' && bytes[2] == b'\\' {
+        return Some((bytes[0] as char).to_ascii_uppercase());
+    }
+
+    None
+}
+
 /// 最后一个点之后的内容作为扩展名；没有点或以点结尾时为 `None`（`.gitignore` 视为扩展名 `gitignore`）。
 pub fn split_extension(name: &str) -> Option<&str> {
     let dot = name.rfind('.')?;

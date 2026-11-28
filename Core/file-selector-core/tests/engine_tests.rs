@@ -364,6 +364,84 @@ fn exclude_moves_children_to_bottom_and_removes_empty_folder() {
 }
 
 #[test]
+fn include_restores_excluded_children_in_order() {
+    let root = temp_root();
+    make_tree(&root, &[("f", 4, "jpg")]);
+    let engine = Engine::new(options(Mode::Files, &["jpg"], 2));
+    let mut model = Model::default();
+    add(&engine, SourceKind::Folder, &[root.join("f")]);
+    assert!(drain(&engine, &mut model, Duration::from_secs(30)));
+    let source = model.source("f").id;
+    let pick = |model: &Model, name: &str| {
+        model.children[&source]
+            .iter()
+            .find(|c| c.name == name)
+            .unwrap()
+            .id
+    };
+    let restorable = pick(&model, "item-2.jpg");
+    engine
+        .call(Request::Exclude {
+            source,
+            ids: vec![restorable],
+        })
+        .unwrap();
+    model.apply(&engine.poll(Duration::from_millis(100)));
+    assert_eq!(
+        model.child_names("f"),
+        ["item-0.jpg", "item-1.jpg", "item-3.jpg", "item-2.jpg"]
+    );
+
+    let restored = engine
+        .call(Request::Include {
+            source,
+            ids: vec![restorable],
+        })
+        .unwrap();
+    assert_eq!(restored["included"], json!(1));
+    model.apply(&engine.poll(Duration::from_millis(100)));
+    assert_eq!(
+        model.child_names("f"),
+        ["item-0.jpg", "item-1.jpg", "item-2.jpg", "item-3.jpg"],
+        "还原后回到自然序位置"
+    );
+    assert!(model.children[&source].iter().all(|c| !c.excluded));
+    assert_eq!(result_names(&engine).len(), 4, "还原项重新传递");
+    model.assert_matches_snapshot(&engine);
+    cleanup(&root);
+}
+
+#[test]
+fn include_rejects_unknown_source_and_files() {
+    let root = temp_root();
+    make_tree(&root, &[("a.jpg", 1, "")]);
+    let engine = Engine::new(options(Mode::Files, &["jpg"], 2));
+    let mut model = Model::default();
+    add(&engine, SourceKind::File, &[root.join("a.jpg")]);
+    model.apply(&engine.poll(Duration::from_millis(100)));
+    let file = model.source("a.jpg").id;
+    assert!(
+        engine
+            .call(Request::Include {
+                source: file,
+                ids: vec![1],
+            })
+            .is_err(),
+        "文件源没有子项可还原"
+    );
+    assert!(
+        engine
+            .call(Request::Include {
+                source: 999,
+                ids: vec![1],
+            })
+            .is_err(),
+        "未知源"
+    );
+    cleanup(&root);
+}
+
+#[test]
 fn rescan_clears_exclusions_and_queues_at_the_end() {
     let root = temp_root();
     make_tree(&root, &[("f1", 3, "jpg"), ("f2", 3, "jpg")]);
