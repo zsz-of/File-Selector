@@ -14,12 +14,33 @@ public partial class App : Application
         InitializeComponent();
         UnhandledException += (_, e) =>
         {
-            string? log = Environment.GetEnvironmentVariable("FILESELECTOR_CRASH_LOG");
-            if (!string.IsNullOrEmpty(log))
+            // 固定写到 %TEMP%\fs-crash.log；标记 Handed=true 只为记录，之后仍让进程退出便于复现。
+            string log = Path.Combine(Path.GetTempPath(), "fs-crash.log");
+            try
             {
-                File.AppendAllText(log, $"{DateTime.Now:HH:mm:ss} {e.Exception}{Environment.NewLine}{e.Message}{Environment.NewLine}");
+                File.AppendAllText(log, $"[{DateTime.Now:HH:mm:ss.fff}] Message={e.Message}{Environment.NewLine}{e.Exception}{Environment.NewLine}{Environment.NewLine}");
             }
+            catch (IOException)
+            {
+            }
+
+            e.Handled = true;
         };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => LogCrash("AppDomain", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) => LogCrash("Task", e.Exception);
+    }
+
+    internal static void LogCrash(string source, Exception? exception)
+    {
+        try
+        {
+            File.AppendAllText(
+                Path.Combine(Path.GetTempPath(), "fs-crash.log"),
+                $"[{DateTime.Now:HH:mm:ss.fff}] ({source}) {exception}{Environment.NewLine}{Environment.NewLine}");
+        }
+        catch (IOException)
+        {
+        }
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

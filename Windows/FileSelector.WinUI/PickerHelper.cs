@@ -13,15 +13,66 @@ internal static class PickerHelper
     public static Task<IReadOnlyList<string>> PickFoldersAsync(UIElement element)
     {
         nint owner = GetOwner(element);
-        return Task.Run(() => Pick(owner, folders: true, []));
+        return RunSta(() => Pick(owner, folders: true, []));
     }
 
     /// <param name="extensions">应用支持的扩展名；为空时不过滤。</param>
     public static Task<IReadOnlyList<string>> PickFilesAsync(UIElement element, IReadOnlyList<string> extensions)
     {
         nint owner = GetOwner(element);
-        return Task.Run(() => Pick(owner, folders: false, extensions));
+        return RunSta(() => Pick(owner, folders: false, extensions));
     }
+
+    /// <summary>
+    /// IFileOpenDialog 必须在初始化了 COM 的 STA 线程上使用；
+    /// 线程池线程默认 MTA 且未 CoInitialize，直接 Show 会抛 CO_E_NOTINITIALIZED 并让宿主崩溃。
+    /// </summary>
+    private static Task<IReadOnlyList<string>> RunSta(Func<IReadOnlyList<string>> work)
+    {
+        var completion = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                int hr = CoInitializeEx(0, COINIT_APARTMENTTHREADED);
+                bool needsUninit = hr is 0 or 1;
+                try
+                {
+                    completion.TrySetResult(work());
+                }
+                catch (Exception ex)
+                {
+                    completion.TrySetException(ex);
+                }
+                finally
+                {
+                    if (needsUninit)
+                    {
+                        CoUninitialize();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                completion.TrySetException(ex);
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "FileSelector.Picker",
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return completion.Task;
+    }
+
+    private const int COINIT_APARTMENTTHREADED = 0x2;
+
+    [DllImport("ole32.dll")]
+    private static extern int CoInitializeEx(nint reserved, uint coInit);
+
+    [DllImport("ole32.dll")]
+    private static extern void CoUninitialize();
 
     private static nint GetOwner(UIElement element) =>
         Microsoft.UI.Win32Interop.GetWindowFromWindowId(element.XamlRoot.ContentIslandEnvironment.AppWindowId);
@@ -45,7 +96,17 @@ internal static class PickerHelper
                 dialog.SetFileTypes((uint)filters.Length, filters);
             }
 
-            dialog.Show(owner);
+            // 用户取消时 Show 返回 ERROR_CANCELLED(0x800704C7)，
+            // COM 互操作会把它作为 COMException 抛出，按「未选择」处理。
+            try
+            {
+                dialog.Show(owner);
+            }
+            catch (COMException ex) when ((uint)ex.ErrorCode == ERROR_CANCELLED)
+            {
+                return [];
+            }
+
             dialog.GetResults(out IShellItemArray items);
             if (items is null)
             {
@@ -127,7 +188,6 @@ internal static class PickerHelper
     [Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")]
     [ClassInterface(ClassInterfaceType.None)]
     private class FileOpenDialogRCW;
-
     /// <summary>IFileDialog（按 vtable 顺序声明前缀，之后由 IFileOpenDialog 继承）。</summary>
     [ComImport]
     [Guid("42F45639-AF38-4FD4-BE91-FFD38F8B8F7B")]
@@ -135,7 +195,7 @@ internal static class PickerHelper
     private interface IFileDialog
     {
         void Show(nint parent);
-        void SetFileTypes(uint count, [In] ComDlgFilter[] filters);
+        void SetFileTypes(uint count, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 0)] ComDlgFilter[] filters);
         void SetFileTypeIndex(uint index);
         void GetFileTypeIndex(out uint index);
         void Advise(nint sink, out uint cookie);
@@ -167,7 +227,7 @@ internal static class PickerHelper
     private interface IFileOpenDialog
     {
         void Show(nint parent);
-        void SetFileTypes(uint count, [In] ComDlgFilter[] filters);
+        void SetFileTypes(uint count, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 0)] ComDlgFilter[] filters);
         void SetFileTypeIndex(uint index);
         void GetFileTypeIndex(out uint index);
         void Advise(nint sink, out uint cookie);
