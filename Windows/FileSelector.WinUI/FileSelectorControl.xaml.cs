@@ -10,6 +10,8 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Windows.Foundation;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
 using FileSelector.Core;
 
 namespace FileSelector.WinUI;
@@ -230,6 +232,69 @@ public sealed partial class FileSelectorControl : UserControl
         double nameMin = NameHeader.DesiredSize.Width + 16;
         _widths.SetMinimums(nameMin, typeMin, statusMin);
         _minWidthsMeasured = true;
+    }
+
+    // ---------------- 拖放 ----------------
+
+    private void SelectorRoot_DragOver(object sender, DragEventArgs e)
+    {
+        if (_model is not null && e.DataView.Contains(StandardDataFormats.StorageItems))
+        {
+            e.AcceptedOperation = DataPackageOperation.Copy;
+            e.Handled = true;
+        }
+    }
+
+    private async void SelectorRoot_Drop(object sender, DragEventArgs e)
+    {
+        if (_model is null || !e.DataView.Contains(StandardDataFormats.StorageItems))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        SelectorModel model = _model;
+        try
+        {
+            object? data = await e.DataView.GetDataAsync(StandardDataFormats.StorageItems);
+            if (!ReferenceEquals(_model, model) || data is not IEnumerable<IStorageItem> storageItems)
+            {
+                return;
+            }
+
+            List<string> folders = [];
+            List<string> files = [];
+            foreach (IStorageItem item in storageItems)
+            {
+                if (item.IsOfType(StorageItemTypes.Folder))
+                {
+                    folders.Add(item.Path);
+                }
+                else
+                {
+                    // 文件模式按扩展名判定；文件夹模式下内核会把它保留为不支持项。
+                    files.Add(item.Path);
+                }
+            }
+
+            if (folders.Count > 0)
+            {
+                _model.AddPaths(folders, folders: true);
+            }
+
+            if (files.Count > 0)
+            {
+                _model.AddPaths(files, folders: false);
+            }
+        }
+        catch (Exception ex)
+        {
+            Faulted?.Invoke(ex);
+        }
+        finally
+        {
+            e.DataView.ReportOperationCompleted(DataPackageOperation.Copy);
+        }
     }
 
     // ---------------- 工具栏 ----------------

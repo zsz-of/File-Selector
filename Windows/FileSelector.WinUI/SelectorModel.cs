@@ -364,7 +364,7 @@ public sealed class SelectorModel : INotifyPropertyChanged, IDisposable
 
         foreach (ChildSlot slot in node.Children)
         {
-            if (slot.Item.Excluded)
+            if (!slot.Item.Added || slot.Item.Excluded)
             {
                 continue;
             }
@@ -391,11 +391,15 @@ public sealed class SelectorModel : INotifyPropertyChanged, IDisposable
             {
                 if (node.Children.Count == 0)
                 {
-                    _selectedSources.Add(node.Item.Id);
+                    if (node.Item.Status != SourceStatus.Unsupported)
+                    {
+                        _selectedSources.Add(node.Item.Id);
+                    }
+
                     continue;
                 }
 
-                foreach (ChildSlot slot in node.Children.Where(slot => !slot.Item.Excluded))
+                foreach (ChildSlot slot in node.Children.Where(slot => slot.Item.Added && !slot.Item.Excluded))
                 {
                     _selectedChildren.Add((node.Item.Id, slot.Item.Id));
                 }
@@ -446,26 +450,23 @@ public sealed class SelectorModel : INotifyPropertyChanged, IDisposable
 
             int live = 0;
             int picked = 0;
+            int total = node.Children.Count;
+            int pickedAll = 0;
             foreach (ChildSlot slot in node.Children)
             {
                 bool pickedChild = _selectedChildren.Contains((node.Item.Id, slot.Item.Id));
-                if (slot.Item.Excluded)
+                pickedAll += pickedChild ? 1 : 0;
+                if (slot.Item.Added && !slot.Item.Excluded)
                 {
-                    // 排除项仍参与勾选判定：被勾选的排除项让文件夹显示「部分选择」，
-                    // 但不计入 live/picked，不影响全选态与「已添加」语义。
-                    slot.Row?.SetSelectionState(pickedChild, true);
-                    continue;
+                    live++;
+                    picked += pickedChild ? 1 : 0;
                 }
-
-                live++;
-                picked += pickedChild ? 1 : 0;
 
                 slot.Row?.SetSelectionState(pickedChild, true);
             }
 
-            bool? state = live == 0
-                ? node.Children.Any(slot => _selectedChildren.Contains((node.Item.Id, slot.Item.Id)))
-                : picked == 0 ? false : picked == live ? true : null;
+            // 排除项与不支持项也参与“是否全选”的判定：只要仍有子项未选，父文件夹就是半选。
+            bool? state = pickedAll == 0 ? false : pickedAll == total ? true : null;
             node.Row.SetSelectionState(state, live > 0);
             if (live > 0)
             {

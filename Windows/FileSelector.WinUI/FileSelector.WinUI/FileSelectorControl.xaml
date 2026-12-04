@@ -192,7 +192,8 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid RowSpacing="8" Background="Transparent">
+    <Grid RowSpacing="8" Background="Transparent" AllowDrop="True"
+          DragOver="SelectorRoot_DragOver" Drop="SelectorRoot_Drop">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -246,7 +247,7 @@
             <TextBlock x:Name="EmptyHint" Text="{x:Bind local:SelectorText.EmptyHint}" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <ListView x:Name="List" SelectionMode="None" Padding="0" IsItemClickEnabled="False"
-                      CanReorderItems="False" AllowDrop="False"
+                      CanReorderItems="False" AllowDrop="True" DragOver="SelectorRoot_DragOver" Drop="SelectorRoot_Drop"
                       ItemTemplate="{StaticResource RowTemplate}"
                       ItemContainerStyle="{StaticResource RowItemStyle}" />
         </Grid>

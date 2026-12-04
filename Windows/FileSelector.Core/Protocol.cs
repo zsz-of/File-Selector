@@ -76,7 +76,8 @@ public sealed record FileItem(
     string Path,
     string? Ext,
     FileCategory Category,
-    bool Excluded);
+    bool Excluded,
+    bool Added = true);
 
 /// <summary>顺序变化：在当前列表的 <see cref="Index"/> 处移除 <see cref="Remove"/> 项，再插入 <see cref="Insert"/> 项。</summary>
 public readonly record struct SpliceOp(int Index, int Remove, int Insert);
@@ -216,7 +217,8 @@ internal static class Protocol
         element.GetProperty("path").GetString() ?? string.Empty,
         element.TryGetProperty("ext", out JsonElement ext) && ext.ValueKind == JsonValueKind.String ? ext.GetString() : null,
         element.GetProperty("category").ToEnum<FileCategory>(),
-        element.GetProperty("excluded").GetBoolean());
+        element.GetProperty("excluded").GetBoolean(),
+        !element.TryGetProperty("added", out JsonElement added) || added.ValueKind == JsonValueKind.True);
 
     public static AddPathsResult ParseAddPaths(JsonElement data) => new(
         data.GetProperty("added").GetInt32(), data.GetProperty("duplicates").GetInt32(), data.GetProperty("rejected").GetInt32());

@@ -26,7 +26,7 @@ public static class SelectorText
     public const string HeaderName = "名称";
     public const string HeaderType = "文件类型";
     public const string HeaderStatus = "状态";
-    public const string EmptyHint = "点击上方按钮添加文件夹或文件";
+    public const string EmptyHint = "拖入文件或文件夹，或点击上方按钮添加";
     public const string SelectAll = "全选";
     public const string MenuDelete = "删除";
     public const string MenuRescan = "重新扫描";
@@ -280,7 +280,7 @@ public sealed class SelectorRow : INotifyPropertyChanged
         _path = child.Path;
         _ext = child.Ext;
         _category = child.Category;
-        _status = child.Excluded ? RowStatus.Excluded : RowStatus.Added;
+        _status = child.Excluded ? RowStatus.Excluded : child.Added ? RowStatus.Added : RowStatus.Unsupported;
         NotifyContentChanged();
     }
 
