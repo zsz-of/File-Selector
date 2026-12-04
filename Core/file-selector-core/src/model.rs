@@ -48,6 +48,7 @@ pub enum UnsupportedDetail {
     NoMatch,
     Unreadable,
     Failed,
+    ModeMismatch,
 }
 
 /// 文件夹下扫描到的一个文件。
@@ -59,6 +60,7 @@ pub struct FileEntry {
     /// 小写、无点
     pub ext: Option<String>,
     pub category: Category,
+    pub added: bool,
     pub excluded: bool,
 }
 
@@ -70,6 +72,7 @@ impl FileEntry {
             path: self.path.clone(),
             ext: self.ext.clone(),
             category: self.category,
+            added: self.added,
             excluded: self.excluded,
         }
     }
@@ -132,9 +135,11 @@ impl Source {
         }
     }
 
-    /// 是否还有未被排除的子项。
+    /// 是否还有已添加且未被排除的子项。
     pub fn has_live_children(&self) -> bool {
-        self.children.iter().any(|child| !child.excluded)
+        self.children
+            .iter()
+            .any(|child| child.added && !child.excluded)
     }
 
     pub fn view(&self) -> SourceView {
@@ -174,5 +179,11 @@ pub struct FileView {
     pub path: String,
     pub ext: Option<String>,
     pub category: Category,
+    #[serde(default = "default_added")]
+    pub added: bool,
     pub excluded: bool,
+}
+
+fn default_added() -> bool {
+    true
 }

@@ -288,7 +288,14 @@ fn spawn_scan(state: &mut EngineState, id: u64, tx: SyncSender<WorkerMessage>, w
 fn file_status(
     source: &Source,
     allowed: &ExtensionSet,
+    mode: Mode,
 ) -> (SourceStatus, Option<UnsupportedDetail>) {
+    if mode == Mode::Folders {
+        return (
+            SourceStatus::Unsupported,
+            Some(UnsupportedDetail::ModeMismatch),
+        );
+    }
     if allowed.matches(source.ext.as_deref()) {
         (SourceStatus::Added, None)
     } else {
@@ -300,19 +307,14 @@ fn child_ids(children: &[FileEntry]) -> Vec<u64> {
     children.iter().map(|child| child.id).collect()
 }
 
-/// 合并「已排序的子项」与「新一批文件」：有效项（未排除）段做二路归并，排除项保持置底。
+/// 合并「已排序的子项」与「新一批文件」：统一按当前排序规则归并，排除标记不参与排序。
 fn merge_children(
-    mut existing: Vec<FileEntry>,
+    existing: Vec<FileEntry>,
     mut fresh: Vec<FileEntry>,
     sort: &SortState,
 ) -> Vec<FileEntry> {
-    let live_end = existing
-        .iter()
-        .position(|child| child.excluded)
-        .unwrap_or(existing.len());
     fresh.sort_by(|a, b| cmp_children(a, b, sort));
-    let excluded_tail = existing.split_off(live_end);
-    let mut merged = Vec::with_capacity(live_end + fresh.len() + excluded_tail.len());
+    let mut merged = Vec::with_capacity(existing.len() + fresh.len());
     let (mut live, mut fresh) = (
         existing.into_iter().peekable(),
         fresh.into_iter().peekable(),
@@ -333,7 +335,6 @@ fn merge_children(
             }
         }
     }
-    merged.extend(excluded_tail);
     merged
 }
 
@@ -428,10 +429,6 @@ impl EngineState {
                 duplicates += 1;
                 continue;
             }
-            if kind == SourceKind::File && self.options.mode == Mode::Folders {
-                rejected += 1;
-                continue;
-            }
             let mut source = Source::new(self.alloc_id(), kind, path, self.next_seq);
             // 盘符根没有「文件名」，用「卷标 + 盘符」作为显示名。
             if let Some(letter) = paths::drive_letter(&source.path) {
@@ -445,7 +442,7 @@ impl EngineState {
             } else if kind == SourceKind::Folder {
                 source.status = SourceStatus::Added;
             } else {
-                let (status, detail) = file_status(&source, &self.allowed);
+                let (status, detail) = file_status(&source, &self.allowed, self.options.mode);
                 source.status = status;
                 source.detail = detail;
             }
@@ -482,10 +479,9 @@ impl EngineState {
         removed
     }
 
-    /// 把子项标记为排除项并置底；若文件夹已无有效子项且不在扫描中，则整个文件夹移除。
+    /// 把子项标记为排除项，保持显示顺序；若文件夹已无有效子项且不在扫描中，则整个文件夹移除。
     fn exclude(&mut self, source: u64, ids: Vec<u64>) -> Result<usize, CoreError> {
         let targets: HashSet<u64> = ids.into_iter().collect();
-        let sort = self.sort;
         let (changed, live_after, scanning, ops, items) = {
             let Some(owner) = self.by_id.get_mut(&source) else {
                 return Err(CoreError::new(
@@ -512,7 +508,6 @@ impl EngineState {
             if changed == 0 {
                 return Ok(0);
             }
-            owner.children.sort_by(|a, b| cmp_children(a, b, &sort));
             let (ops, inserted) = diff_ids(&previous, &child_ids(&owner.children), &changed_ids);
             let items = inserted
                 .iter()
@@ -533,10 +528,9 @@ impl EngineState {
         Ok(changed)
     }
 
-    /// 把已排除的子项恢复为有效项，并重新参与排序。
+    /// 把已排除的子项恢复为有效项，保持显示顺序。
     fn include(&mut self, source: u64, ids: Vec<u64>) -> Result<usize, CoreError> {
         let targets: HashSet<u64> = ids.into_iter().collect();
-        let sort = self.sort;
         let (changed, ops, items) = {
             let Some(owner) = self.by_id.get_mut(&source) else {
                 return Err(CoreError::new(
@@ -563,7 +557,6 @@ impl EngineState {
             if changed == 0 {
                 return Ok(0);
             }
-            owner.children.sort_by(|a, b| cmp_children(a, b, &sort));
             let (ops, inserted) = diff_ids(&previous, &child_ids(&owner.children), &changed_ids);
             let items = inserted
                 .iter()
@@ -672,7 +665,7 @@ impl EngineState {
             };
             match source.kind {
                 SourceKind::File => {
-                    let (status, detail) = file_status(source, &allowed);
+                    let (status, detail) = file_status(source, &allowed, self.options.mode);
                     if source.status != status || source.detail != detail {
                         source.status = status;
                         source.detail = detail;
@@ -685,20 +678,49 @@ impl EngineState {
         }
         if self.allowed.is_empty() {
             for id in to_rescan {
-                let reset = self.by_id.get_mut(&id).is_some_and(|source| {
+                let (pending, had_no_match, splice) = {
+                    let Some(source) = self.by_id.get_mut(&id) else {
+                        continue;
+                    };
                     let pending =
                         matches!(source.status, SourceStatus::Queued | SourceStatus::Scanning);
-                    let no_match = source.detail == Some(UnsupportedDetail::NoMatch);
-                    if pending || no_match {
+                    let had_no_match = source.detail == Some(UnsupportedDetail::NoMatch);
+                    if pending {
                         source.request_cancel();
                         source.generation += 1;
                         source.cancel = None;
-                        true
-                    } else {
-                        false
                     }
-                });
-                if reset {
+                    let previous = child_ids(&source.children);
+                    let changed_ids: HashSet<u64> = source
+                        .children
+                        .iter()
+                        .filter(|child| !child.added)
+                        .map(|child| child.id)
+                        .collect();
+                    for child in &mut source.children {
+                        child.added = true;
+                    }
+                    let splice = if changed_ids.is_empty() {
+                        None
+                    } else {
+                        let (ops, inserted) =
+                            diff_ids(&previous, &child_ids(&source.children), &changed_ids);
+                        let items = inserted
+                            .into_iter()
+                            .map(|position| source.children[position].view())
+                            .collect();
+                        Some((ops, items))
+                    };
+                    (pending, had_no_match, splice)
+                };
+                if let Some((ops, items)) = splice {
+                    self.emit(Event::ChildrenSpliced {
+                        source: id,
+                        ops,
+                        items,
+                    });
+                }
+                if pending || had_no_match {
                     self.set_status(id, SourceStatus::Added, None);
                 }
             }
@@ -723,6 +745,7 @@ impl EngineState {
                 path: file.path,
                 ext: file.ext,
                 category: file.category,
+                added: file.added,
                 excluded: false,
             })
             .collect();
@@ -798,7 +821,7 @@ impl EngineState {
                         source
                             .children
                             .iter()
-                            .filter(|child| !child.excluded)
+                            .filter(|child| child.added && !child.excluded)
                             .map(|child| child.path.as_str()),
                     );
                 }

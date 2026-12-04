@@ -28,6 +28,7 @@ pub struct FoundFile {
     pub ext: Option<String>,
     pub path: String,
     pub category: Category,
+    pub added: bool,
 }
 
 pub enum Outcome {
@@ -113,19 +114,20 @@ pub fn scan(job: &ScanJob) -> Outcome {
                 continue;
             };
             let ext = split_extension(name).map(str::to_lowercase);
-            if !job.allowed.matches(ext.as_deref()) {
-                continue;
-            }
+            let added = job.allowed.matches(ext.as_deref());
             let full_path = entry.path();
             let Some(path) = full_path.to_str() else {
                 continue;
             };
-            matched += 1;
+            if added {
+                matched += 1;
+            }
             batch.push(FoundFile {
                 name: name.to_string(),
                 path: path.to_string(),
                 category: category_of(ext.as_deref()),
                 ext,
+                added,
             });
             if batch.len() >= BATCH_SIZE && !send(job, &mut batch) {
                 return Outcome::Cancelled;

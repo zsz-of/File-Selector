@@ -68,8 +68,11 @@ impl SortItem for FileEntry {
         self.category
     }
     fn status_rank(&self) -> u8 {
-        // 子项只有「已添加」与「排除项」两种状态，排除项的置底由 `cmp_children` 单独保证
-        SourceStatus::Added.rank()
+        if self.added {
+            SourceStatus::Added.rank()
+        } else {
+            SourceStatus::Unsupported.rank()
+        }
     }
 }
 
@@ -112,12 +115,9 @@ pub fn cmp_sources(a: &Source, b: &Source, sort: &SortState) -> Ordering {
         .then_with(|| a.seq.cmp(&b.seq))
 }
 
-/// 子项排序：排除项永远置底；同键以 id（插入序）保证稳定。
+/// 子项排序：排除标记不影响顺序；同键以 id（插入序）保证稳定。
 pub fn cmp_children(a: &FileEntry, b: &FileEntry, sort: &SortState) -> Ordering {
-    a.excluded
-        .cmp(&b.excluded)
-        .then_with(|| cmp_by_key(a, b, sort))
-        .then_with(|| a.id.cmp(&b.id))
+    cmp_by_key(a, b, sort).then_with(|| a.id.cmp(&b.id))
 }
 
 /// 计算从 `old` 顺序变到 `new` 顺序的最小 splice 操作。

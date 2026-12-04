@@ -202,7 +202,7 @@ fn scans_recursively_and_sorts_naturally() {
     let root = temp_root();
     make_tree(
         &root,
-        &[("a", 12, "jpg"), ("a/b", 3, "png"), ("c", 2, "txt")],
+        &[("a", 12, "jpg"), ("a/b", 3, "png"), ("a/c", 2, "txt")],
     );
     let engine = Engine::new(options(Mode::Files, &["jpg", "png"], 2));
     let mut model = Model::default();
@@ -210,13 +210,36 @@ fn scans_recursively_and_sorts_naturally() {
     assert!(drain(&engine, &mut model, Duration::from_secs(30)));
     assert_eq!(model.status("a"), SourceStatus::Added);
     let names = model.child_names("a");
-    // 自然数排序逐段比较：数字 0 < 1 < 2，同数字时扩展名 jpg < png
-    let mut expected: Vec<String> = (0..3)
-        .flat_map(|n| [format!("item-{n}.jpg"), format!("item-{n}.png")])
+    // 自然数排序逐段比较；不匹配的 txt 也保留在自然序位置。
+    let mut expected: Vec<String> = (0..2)
+        .flat_map(|n| {
+            [
+                format!("item-{n}.jpg"),
+                format!("item-{n}.png"),
+                format!("item-{n}.txt"),
+            ]
+        })
         .collect();
+    expected.extend(["item-2.jpg".to_string(), "item-2.png".to_string()]);
     expected.extend((3..12).map(|n| format!("item-{n}.jpg")));
-    assert_eq!(names, expected, "15 个文件按自然数顺序交错排列");
-    assert_eq!(result_names(&engine), names, "结果顺序与显示顺序一致");
+    assert_eq!(names, expected, "17 个文件按自然数顺序交错排列");
+    assert_eq!(
+        model.children[&model.source("a").id]
+            .iter()
+            .filter(|child| !child.added)
+            .map(|child| child.name.as_str())
+            .collect::<Vec<_>>(),
+        ["item-0.txt", "item-1.txt"]
+    );
+    assert_eq!(
+        result_names(&engine),
+        names
+            .iter()
+            .filter(|name| !name.ends_with(".txt"))
+            .cloned()
+            .collect::<Vec<_>>(),
+        "结果顺序与显示顺序一致，但不支持项不传递"
+    );
     model.assert_matches_snapshot(&engine);
     cleanup(&root);
 }
@@ -307,13 +330,21 @@ fn unsupported_files_stay_visible_but_are_not_delivered() {
         model.source("does-not-exist").detail,
         Some(UnsupportedDetail::Unreadable)
     );
+    assert_eq!(
+        model.children[&model.source("empty").id]
+            .iter()
+            .map(|child| (child.name.as_str(), child.added))
+            .collect::<Vec<_>>(),
+        [("item-0.txt", false)],
+        "零匹配目录仍显示不支持子项"
+    );
     assert_eq!(result_names(&engine), ["pic.jpg"]);
     model.assert_matches_snapshot(&engine);
     cleanup(&root);
 }
 
 #[test]
-fn exclude_moves_children_to_bottom_and_removes_empty_folder() {
+fn exclude_keeps_children_positions_and_removes_empty_folder() {
     let root = temp_root();
     make_tree(&root, &[("f", 4, "jpg")]);
     let engine = Engine::new(options(Mode::Files, &["jpg"], 2));
@@ -338,9 +369,9 @@ fn exclude_moves_children_to_bottom_and_removes_empty_folder() {
     model.apply(&engine.poll(Duration::from_millis(100)));
     assert_eq!(
         model.child_names("f"),
-        ["item-0.jpg", "item-1.jpg", "item-3.jpg", "item-2.jpg"]
+        ["item-0.jpg", "item-1.jpg", "item-2.jpg", "item-3.jpg"]
     );
-    assert!(model.children[&source][3].excluded);
+    assert!(model.children[&source][2].excluded);
     assert_eq!(model.status("f"), SourceStatus::Added);
     assert_eq!(
         result_names(&engine),
@@ -389,7 +420,7 @@ fn include_restores_excluded_children_in_order() {
     model.apply(&engine.poll(Duration::from_millis(100)));
     assert_eq!(
         model.child_names("f"),
-        ["item-0.jpg", "item-1.jpg", "item-3.jpg", "item-2.jpg"]
+        ["item-0.jpg", "item-1.jpg", "item-2.jpg", "item-3.jpg"]
     );
 
     let restored = engine
@@ -494,6 +525,178 @@ fn rescan_clears_exclusions_and_queues_at_the_end() {
 }
 
 #[test]
+fn direct_files_follow_normalized_extensions_and_empty_means_unrestricted() {
+    let root = temp_root();
+    for name in ["A.JPG", "note.txt", "noext"] {
+        fs::write(root.join(name), b"x").unwrap();
+    }
+    let engine = Engine::new(options(Mode::Files, &[".JPG"], 2));
+    let mut model = Model::default();
+    let response = add(
+        &engine,
+        SourceKind::File,
+        &[
+            root.join("A.JPG"),
+            root.join("note.txt"),
+            root.join("noext"),
+        ],
+    );
+    assert_eq!(response["added"], json!(3));
+    assert_eq!(response["rejected"], json!(0));
+    model.apply(&engine.poll(Duration::from_millis(100)));
+    assert_eq!(model.status("A.JPG"), SourceStatus::Added);
+    assert_eq!(model.status("note.txt"), SourceStatus::Unsupported);
+    assert_eq!(model.status("noext"), SourceStatus::Unsupported);
+    assert_eq!(result_names(&engine), ["A.JPG"]);
+
+    engine
+        .call(Request::SetExtensions {
+            extensions: Vec::new(),
+        })
+        .unwrap();
+    model.apply(&engine.poll(Duration::from_millis(100)));
+    assert!(model
+        .sources
+        .iter()
+        .all(|source| source.status == SourceStatus::Added));
+    assert_eq!(result_names(&engine), ["A.JPG", "noext", "note.txt"]);
+    model.assert_matches_snapshot(&engine);
+    cleanup(&root);
+}
+
+#[test]
+fn exclude_include_and_sort_preserve_child_positions() {
+    let root = temp_root();
+    for name in ["a.jpg", "b.txt", "c.jpg", "d.txt"] {
+        fs::write(root.join(name), b"x").unwrap();
+    }
+    let engine = Engine::new(options(Mode::Files, &["jpg"], 2));
+    let mut model = Model::default();
+    add(&engine, SourceKind::Folder, std::slice::from_ref(&root));
+    assert!(drain(&engine, &mut model, Duration::from_secs(30)));
+    let source = model
+        .source(&root.file_name().unwrap().to_string_lossy())
+        .id;
+    let children = model.children[&source].clone();
+    let excluded_ids: Vec<u64> = children
+        .iter()
+        .filter(|child| child.name == "a.jpg")
+        .map(|child| child.id)
+        .collect();
+    engine
+        .call(Request::Exclude {
+            source,
+            ids: excluded_ids.clone(),
+        })
+        .unwrap();
+    model.apply(&engine.poll(Duration::from_millis(100)));
+    assert_eq!(
+        model.child_names(&root.file_name().unwrap().to_string_lossy()),
+        ["a.jpg", "b.txt", "c.jpg", "d.txt"]
+    );
+    assert!(model.children[&source][0].excluded);
+    assert!(!model.children[&source][2].excluded);
+
+    set_sort(&engine, SortKey::Name, true);
+    model.apply(&engine.poll(Duration::from_millis(100)));
+    assert_eq!(
+        model.child_names(&root.file_name().unwrap().to_string_lossy()),
+        ["d.txt", "c.jpg", "b.txt", "a.jpg"]
+    );
+    engine
+        .call(Request::Include {
+            source,
+            ids: excluded_ids,
+        })
+        .unwrap();
+    model.apply(&engine.poll(Duration::from_millis(100)));
+    assert_eq!(
+        model.child_names(&root.file_name().unwrap().to_string_lossy()),
+        ["d.txt", "c.jpg", "b.txt", "a.jpg"]
+    );
+    assert!(model.children[&source].iter().all(|child| !child.excluded));
+    model.assert_matches_snapshot(&engine);
+    cleanup(&root);
+}
+
+#[test]
+fn rescan_restores_natural_order_and_unsupported_children() {
+    let root = temp_root();
+    for name in ["item-10.jpg", "item-2.txt", "item-1.jpg"] {
+        fs::write(root.join(name), b"x").unwrap();
+    }
+    let engine = Engine::new(options(Mode::Files, &["jpg"], 2));
+    let mut model = Model::default();
+    add(&engine, SourceKind::Folder, std::slice::from_ref(&root));
+    assert!(drain(&engine, &mut model, Duration::from_secs(30)));
+    let name = root.file_name().unwrap().to_string_lossy().into_owned();
+    let source = model.source(&name).id;
+    assert_eq!(
+        model.child_names(&name),
+        ["item-1.jpg", "item-2.txt", "item-10.jpg"]
+    );
+    engine
+        .call(Request::Exclude {
+            source,
+            ids: vec![model.children[&source][0].id],
+        })
+        .unwrap();
+    model.apply(&engine.poll(Duration::from_millis(100)));
+    engine.call(Request::Rescan { ids: vec![source] }).unwrap();
+    assert!(drain(&engine, &mut model, Duration::from_secs(30)));
+    assert_eq!(
+        model.child_names(&name),
+        ["item-1.jpg", "item-2.txt", "item-10.jpg"]
+    );
+    let children = &model.children[&source];
+    assert!(children.iter().all(|child| !child.excluded));
+    assert_eq!(
+        children.iter().map(|child| child.added).collect::<Vec<_>>(),
+        [true, false, true]
+    );
+    assert_eq!(result_names(&engine), ["item-1.jpg", "item-10.jpg"]);
+    model.assert_matches_snapshot(&engine);
+    cleanup(&root);
+}
+
+#[test]
+fn scan_batches_keep_natural_order_and_unsupported_items() {
+    let root = temp_root();
+    for n in 0..600 {
+        for ext in ["jpg", "txt"] {
+            fs::write(root.join(format!("item-{n}.{ext}")), b"x").unwrap();
+        }
+    }
+    let engine = Engine::new(options(Mode::Files, &["jpg"], 2));
+    let mut model = Model::default();
+    add(&engine, SourceKind::Folder, std::slice::from_ref(&root));
+    assert!(drain(&engine, &mut model, Duration::from_secs(30)));
+    let name = root.file_name().unwrap().to_string_lossy().into_owned();
+    let expected: Vec<String> = (0..600)
+        .flat_map(|n| [format!("item-{n}.jpg"), format!("item-{n}.txt")])
+        .collect();
+    assert_eq!(model.child_names(&name), expected);
+    let result = engine.call(Request::GetResult).unwrap();
+    assert_eq!(result["count"], json!(600));
+    model.assert_matches_snapshot(&engine);
+    cleanup(&root);
+}
+
+#[test]
+fn file_view_defaults_missing_added_to_true() {
+    let view: FileView = serde_json::from_value(json!({
+        "id": 1,
+        "name": "a.jpg",
+        "path": "a.jpg",
+        "ext": "jpg",
+        "category": "image",
+        "excluded": false
+    }))
+    .unwrap();
+    assert!(view.added);
+}
+
+#[test]
 fn concurrency_is_capped_by_max_scan_threads() {
     let root = temp_root();
     make_tree(&root, &wide_layout(6, 400));
@@ -547,8 +750,17 @@ fn folder_mode_delivers_folders_without_scanning_when_unrestricted() {
         SourceKind::File,
         &[root.join("f").join("item-0.jpg")],
     );
-    model.apply(&engine.poll(Duration::from_millis(100)));
-    assert_eq!(model.names(), ["f"], "文件夹模式拒绝文件");
+    assert!(drain(&engine, &mut model, Duration::from_secs(30)));
+    assert_eq!(
+        model.names(),
+        ["f", "item-0.jpg"],
+        "文件夹模式保留直接文件为不支持项"
+    );
+    assert_eq!(model.status("item-0.jpg"), SourceStatus::Unsupported);
+    assert_eq!(
+        model.source("item-0.jpg").detail,
+        Some(UnsupportedDetail::ModeMismatch)
+    );
     assert_eq!(model.status("f"), SourceStatus::Added, "未给扩展名不扫描");
     assert!(model
         .children
@@ -563,7 +775,7 @@ fn folder_mode_delivers_folders_without_scanning_when_unrestricted() {
 }
 
 #[test]
-fn sort_toggles_keep_folders_first_and_excluded_last() {
+fn sort_toggles_keep_folders_first_without_privileging_excluded() {
     let root = temp_root();
     make_tree(&root, &[("b", 2, "jpg"), ("a", 2, "png")]);
     fs::write(root.join("z.jpg"), b"x").unwrap();
@@ -599,10 +811,11 @@ fn sort_toggles_keep_folders_first_and_excluded_last() {
     );
     assert_eq!(model.child_names("b"), ["item-1.jpg", "item-0.jpg"]);
     assert_eq!(
-        model.child_names("a").last().unwrap(),
-        "item-0.png",
-        "排除项倒序后仍置底"
+        model.child_names("a"),
+        ["item-1.png", "item-0.png"],
+        "排除项倒序后仍按名称排序"
     );
+    assert!(model.children[&source][1].excluded);
 
     set_sort(&engine, SortKey::Type, false);
     model.apply(&engine.poll(Duration::from_millis(100)));
