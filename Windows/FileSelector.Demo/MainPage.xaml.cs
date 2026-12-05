@@ -47,7 +47,10 @@ public sealed partial class MainPage : Page
 
     private void RebuildSelector()
     {
-        FileSelectorMode mode = ModeSwitch.SelectedIndex == 1 ? FileSelectorMode.Folders : FileSelectorMode.Files;
+        // SelectorBar 用 SelectedItem 判断模式（无 SelectedIndex）；与 RadioButtons 的 0/1 语义等价。
+        FileSelectorMode mode = ReferenceEquals(ModeSwitch.SelectedItem, FoldersModeItem)
+            ? FileSelectorMode.Folders
+            : FileSelectorMode.Files;
         _selector?.Dispose();
         _selector = new FileSelectorControl();
         _selector.Initialize(new FileSelectorOptions

@@ -23,7 +23,7 @@ public sealed class StruckDecorationsConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotSupportedException();
 }
 
-/// <summary>true → 危险色画刷（资源键 <c>FileSelector.Danger.DangerBrush</c>），否则 null（沿用默认前景）。</summary>
+/// <summary>true → 危险色画刷（系统语义画刷 SystemFillColorCriticalBrush，随主题自适应），否则 null（沿用默认前景）。</summary>
 public sealed class StruckForegroundConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, string language)
@@ -33,12 +33,14 @@ public sealed class StruckForegroundConverter : IValueConverter
             return null!;
         }
 
-        if (Application.Current.Resources.TryGetValue("FileSelector.Danger.DangerBrush", out object? brush))
+        // 优先用 WinUI 系统语义画刷（Application 资源，随 Light/Dark/HighContrast 自动切换）。
+        if (Application.Current?.Resources.TryGetValue("SystemFillColorCriticalBrush", out object? brush) == true
+            && brush is Brush critical)
         {
-            return brush;
+            return critical;
         }
 
-        // 选择器是类库，宿主不一定登记应用级资源；仍须保证不支持/排除项为红色。
+        // 类库在无 XamlControlsResources 的宿主里运行时仍保证红色（语义近似，非硬编码 UI 色板）。
         return new SolidColorBrush(Windows.UI.Color.FromArgb(255, 196, 43, 28));
     }
 

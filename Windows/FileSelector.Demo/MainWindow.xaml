@@ -3,7 +3,26 @@
     x:Class="FileSelector.Demo.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:FileSelector.Demo"
-    xmlns:selector="using:FileSelector.WinUI">
-    <local:MainPage />
+    xmlns:local="using:FileSelector.Demo">
+
+    <!-- Mica 与内容/标题栏共享同一材质，是标题栏一体化的视觉基础 -->
+    <Window.SystemBackdrop>
+        <MicaBackdrop Kind="Base" />
+    </Window.SystemBackdrop>
+
+    <Grid RowSpacing="0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- WinUI 原生标题栏控件：自动为系统按钮留位、适配 RTL，禁止自绘 Border 模拟 -->
+        <TitleBar x:Name="AppTitleBar" Title="File Selector">
+            <TitleBar.IconSource>
+                <FontIconSource Glyph="&#xE8B7;" FontFamily="{ThemeResource SymbolThemeFontFamily}" />
+            </TitleBar.IconSource>
+        </TitleBar>
+
+        <local:MainPage Grid.Row="1" />
+    </Grid>
 </Window>

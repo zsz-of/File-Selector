@@ -7,41 +7,63 @@
     xmlns:selector="using:FileSelector.WinUI"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
-    <Grid Padding="20" RowSpacing="12">
+    <Grid Padding="24,20" RowSpacing="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid ColumnSpacing="16" RowSpacing="8">
+        <!-- 配置区：模式切换 + 扩展名 + 线程数 -->
+        <Grid ColumnSpacing="24">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <RadioButtons x:Name="ModeSwitch" Header="模式" MaxColumns="2" SelectedIndex="0">
-                <x:String>输出文件</x:String>
-                <x:String>输出文件夹</x:String>
-            </RadioButtons>
-            <StackPanel Grid.Column="1" Spacing="4">
-                <TextBlock Text="支持的扩展名（用逗号分隔，留空 = 不限制）" />
-                <TextBox x:Name="ExtensionBox" Text="jpg, png, pdf" PlaceholderText="jpg, png, pdf" />
+
+            <SelectorBar x:Name="ModeSwitch" VerticalAlignment="Center">
+                <SelectorBarItem x:Name="FilesModeItem" Text="输出文件" Icon="Document" IsSelected="True" />
+                <SelectorBarItem x:Name="FoldersModeItem" Text="输出文件夹" Icon="Folder" />
+            </SelectorBar>
+
+            <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="支持的扩展名（用逗号分隔，留空 = 不限制）"
+                           Style="{ThemeResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBox x:Name="ExtensionBox" Text="jpg, png, pdf" PlaceholderText="jpg, png, pdf"
+                         AutomationProperties.Name="支持的扩展名" />
             </StackPanel>
-            <NumberBox x:Name="ThreadBox" Grid.Column="2" Header="扫描线程数" Minimum="1" Maximum="32" Value="2" SpinButtonPlacementMode="Inline" Width="160" VerticalAlignment="Bottom" />
+
+            <NumberBox x:Name="ThreadBox" Grid.Column="2" Header="扫描线程数"
+                       Minimum="1" Maximum="32" Value="2" SpinButtonPlacementMode="Inline"
+                       Width="160" VerticalAlignment="Center" />
         </Grid>
 
-        <Border Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8" Padding="8">
+        <!-- 选择器承载区：卡片化表面，与 Mica 内容层叠 -->
+        <Border Grid.Row="1"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1" CornerRadius="8" Padding="8">
             <Grid x:Name="SelectorHost" />
         </Border>
 
+        <!-- 结果区：取清单按钮 + 只读结果 -->
         <Grid Grid.Row="2" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Button Content="获取清单" Click="GetResult_Click" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Top" />
-            <TextBox x:Name="ResultBox" Grid.Column="1" IsReadOnly="True" TextWrapping="NoWrap" AcceptsReturn="True" Height="96" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" />
+
+            <Button Content="获取清单" Click="GetResult_Click" Style="{StaticResource AccentButtonStyle}"
+                    VerticalAlignment="Top" AutomationProperties.Name="获取清单" />
+
+            <TextBox x:Name="ResultBox" Grid.Column="1" IsReadOnly="True" TextWrapping="NoWrap"
+                     AcceptsReturn="True" Height="96" FontFamily="Consolas"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                     AutomationProperties.Name="选择结果清单"
+                     PlaceholderText="点击“获取清单”查看已选择的文件或文件夹" />
         </Grid>
     </Grid>
 </Page>
