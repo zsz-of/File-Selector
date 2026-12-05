@@ -436,7 +436,10 @@ impl EngineState {
                 source.set_name(paths::drive_root_name(letter, label.as_deref()));
             }
             self.next_seq += 1;
-            let needs_scan = kind == SourceKind::Folder && !self.allowed.is_empty();
+            // 文件夹模式直接交付文件夹路径，扫描预览只在文件模式有意义。
+            let needs_scan = kind == SourceKind::Folder
+                && self.options.mode == Mode::Files
+                && !self.allowed.is_empty();
             if needs_scan {
                 self.queue.push_back(source.id);
             } else if kind == SourceKind::Folder {
@@ -570,7 +573,7 @@ impl EngineState {
 
     /// 重新扫描：停止旧扫描、清空子项（旧排除项失效）、排到队列末尾。
     fn rescan(&mut self, ids: &[u64]) -> usize {
-        if self.allowed.is_empty() {
+        if self.allowed.is_empty() || self.options.mode == Mode::Folders {
             return 0;
         }
         let mut scheduled = 0usize;
@@ -648,7 +651,8 @@ impl EngineState {
         }
     }
 
-    /// 修改扩展名：文件项重新判定；文件夹重新扫描（清空后）。清空扩展名后不再需要扫描。
+    /// 修改扩展名：文件项重新判定；文件模式下的文件夹重新扫描（清空后）。
+    /// 文件夹模式下的文件夹保持「已添加」，不扫描、不受扩展名影响。
     fn set_extensions(&mut self, extensions: &[String]) -> bool {
         let allowed = ExtensionSet::parse(extensions);
         if allowed == self.allowed {
@@ -676,7 +680,7 @@ impl EngineState {
                 SourceKind::Folder => to_rescan.push(id),
             }
         }
-        if self.allowed.is_empty() {
+        if self.allowed.is_empty() || self.options.mode == Mode::Folders {
             for id in to_rescan {
                 let (pending, had_no_match, splice) = {
                     let Some(source) = self.by_id.get_mut(&id) else {

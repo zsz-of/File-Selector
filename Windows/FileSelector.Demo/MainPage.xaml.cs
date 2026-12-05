@@ -73,7 +73,8 @@ public sealed partial class MainPage : Page
     private SelectorResult OnResultRequested(SelectorResultRequest request)
     {
         SelectorResult all = _selector!.BuildResult();
-        if (request.Extensions.Count == 0)
+        // 文件夹模式直接交付文件夹路径，扩展名不参与过滤（文件夹没有扩展名）。
+        if (request.Extensions.Count == 0 || request.Mode == FileSelectorMode.Folders)
         {
             return all;
         }

@@ -775,6 +775,36 @@ fn folder_mode_delivers_folders_without_scanning_when_unrestricted() {
 }
 
 #[test]
+fn folder_mode_with_extensions_still_delivers_folders_without_scanning() {
+    let root = temp_root();
+    make_tree(&root, &[("f", 3, "jpg")]);
+    // 扩展名非空也不应触发文件夹模式的扫描预览。
+    let engine = Engine::new(options(Mode::Folders, &["jpg"], 2));
+    let mut model = Model::default();
+    add(&engine, SourceKind::Folder, &[root.join("f")]);
+    assert!(drain(&engine, &mut model, Duration::from_secs(30)));
+    assert_eq!(model.status("f"), SourceStatus::Added);
+    assert!(model
+        .children
+        .get(&model.source("f").id)
+        .is_none_or(Vec::is_empty));
+    assert_eq!(
+        engine.call(Request::GetResult).unwrap()["items"][0],
+        json!(text(&root.join("f")))
+    );
+    // 运行中修改扩展名同样不应让文件夹进入扫描。
+    engine
+        .call(Request::SetExtensions {
+            extensions: vec!["png".to_string()],
+        })
+        .unwrap();
+    assert!(drain(&engine, &mut model, Duration::from_secs(30)));
+    assert_eq!(model.status("f"), SourceStatus::Added);
+    drop(engine);
+    cleanup(&root);
+}
+
+#[test]
 fn sort_toggles_keep_folders_first_without_privileging_excluded() {
     let root = temp_root();
     make_tree(&root, &[("b", 2, "jpg"), ("a", 2, "png")]);
