@@ -15,7 +15,7 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
-        Title = "File Selector";
+        Title = "Z-File-Selector";
         InitializeComponent();
 
         // 隐藏系统默认灰标题栏，用 WinUI TitleBar 控件替代并注册为拖拽区。

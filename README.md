@@ -1,4 +1,4 @@
-# File Selector
+# Z-File-Selector
 
 > 跨平台文件选择器：Rust 高效选择内核 + 平台原生界面组件。应用声明支持的扩展名，用户混合选择文件与文件夹，内核多线程扫描、增量呈现，最终交付一份可直接使用的路径清单。
 
@@ -30,11 +30,11 @@ This program is free software: you can redistribute it and/or modify it under th
 ## 下载安装
 
 - 可复用组件随源码提供（见「目录结构」），在自己的 WinUI 3 项目中直接引用即可。
-- Demo 可执行程序（自包含，解压即用）在 [Releases](https://github.com/zsz-of/File-Selector/releases) 页面下载：解压后运行 `FileSelector.Demo.exe`，无需安装任何运行时。
+- Demo 可执行程序（自包含，解压即用）在 [Releases](https://github.com/zsz-of/Z-File-Selector/releases) 页面下载：解压后运行 `FileSelector.Demo.exe`，无需安装任何运行时。
 
 ## 项目简介
 
-许多工具只需要用户「给一堆文件」，但让用户一个个挑文件既慢又容易漏。File Selector 把这件事做成一个可嵌入的组件：
+许多工具只需要用户「给一堆文件」，但让用户一个个挑文件既慢又容易漏。Z-File-Selector 把这件事做成一个可嵌入的组件：
 
 - **两种输出模式**
   - **输出文件**：应用声明支持的扩展名；用户可混合添加文件夹与文件。直接选中的文件原样保留，文件夹被递归扫描，只收录扩展名匹配的文件。最终交付：文件路径清单。
@@ -61,7 +61,7 @@ This program is free software: you can redistribute it and/or modify it under th
 ## 目录结构
 
 ```
-File-Selector/
+Z-File-Selector/
 ├── Core/
 │   └── file-selector-core/          Rust 选择内核（唯一事实源）
 │       ├── src/                     engine / scanner / protocol / ffi / natural / filetypes / paths / model
@@ -112,8 +112,8 @@ FileSelectorResult result = Selector.GetResult();
 
 ```powershell
 # 1. 克隆
-git clone https://github.com/zsz-of/File-Selector.git
-cd File-Selector
+git clone https://github.com/zsz-of/Z-File-Selector.git
+cd Z-File-Selector
 
 # 2. 编译内核并产出原生库（输出到 Application/Core）
 cd Windows

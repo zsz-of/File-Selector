@@ -1,5 +1,5 @@
 /*
- * File Selector 选择内核 — C ABI（版本 1）
+ * Z-File-Selector 选择内核 — C ABI（版本 1）
  *
  * 约定：
  *   - 所有字符串均为 UTF-8 编码的 JSON。

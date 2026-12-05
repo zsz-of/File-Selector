@@ -1,4 +1,4 @@
-//! File Selector 选择内核。
+//! Z-File-Selector 选择内核。
 //!
 //! 模块职责：
 //! - `paths` / `filetypes` / `natural`：纯函数工具（路径、类型、自然排序）

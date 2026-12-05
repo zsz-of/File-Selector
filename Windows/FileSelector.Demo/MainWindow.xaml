@@ -17,7 +17,7 @@
         </Grid.RowDefinitions>
 
         <!-- WinUI 原生标题栏控件：自动为系统按钮留位、适配 RTL，禁止自绘 Border 模拟 -->
-        <TitleBar x:Name="AppTitleBar" Title="File Selector">
+        <TitleBar x:Name="AppTitleBar" Title="Z-File-Selector">
             <TitleBar.IconSource>
                 <FontIconSource Glyph="&#xE8B7;" FontFamily="{ThemeResource SymbolThemeFontFamily}" />
             </TitleBar.IconSource>
