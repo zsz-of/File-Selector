@@ -14,62 +14,26 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary>
+                    <!-- 主题字典显式覆盖 Light / Dark / HighContrast，禁止 Default。
+                         状态色统一用系统语义画刷，自身即随主题切换，无需维护硬编码色板。 -->
                     <ResourceDictionary.ThemeDictionaries>
-                        <ResourceDictionary x:Key="Default">
-                            <SolidColorBrush x:Key="FileSelector.Pill.Added.Background" Color="#D4F0D2" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Added.Border" Color="#1E7A2E" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Added.Text" Color="#15591F" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Scanning.Background" Color="#FDF0C2" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Scanning.Border" Color="#B58500" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Scanning.Text" Color="#7A5800" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Queued.Background" Color="#E8E8E8" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Queued.Border" Color="#8A8A8A" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Queued.Text" Color="#555555" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Red.Background" Color="#F9D6D6" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Red.Border" Color="#C42B1C" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Red.Text" Color="#8E1B10" />
-                            <SolidColorBrush x:Key="FileSelector.Danger.Foreground" Color="#C42B1C" />
-                        </ResourceDictionary>
-                        <ResourceDictionary x:Key="HighContrast">
-                            <SolidColorBrush x:Key="FileSelector.Pill.Added.Background" Color="{ThemeResource SystemColorWindowColor}" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Added.Border" Color="{ThemeResource SystemColorWindowTextColor}" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Added.Text" Color="{ThemeResource SystemColorWindowTextColor}" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Scanning.Background" Color="{ThemeResource SystemColorWindowColor}" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Scanning.Border" Color="{ThemeResource SystemColorWindowTextColor}" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Scanning.Text" Color="{ThemeResource SystemColorWindowTextColor}" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Queued.Background" Color="{ThemeResource SystemColorWindowColor}" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Queued.Border" Color="{ThemeResource SystemColorWindowTextColor}" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Queued.Text" Color="{ThemeResource SystemColorWindowTextColor}" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Red.Background" Color="{ThemeResource SystemColorWindowColor}" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Red.Border" Color="{ThemeResource SystemColorWindowTextColor}" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Red.Text" Color="{ThemeResource SystemColorWindowTextColor}" />
-                            <SolidColorBrush x:Key="FileSelector.Danger.Foreground" Color="{ThemeResource SystemColorWindowTextColor}" />
+                        <ResourceDictionary x:Key="Light">
+                            <StaticResource x:Key="FileSelector.Danger.Foreground" ResourceKey="SystemFillColorCriticalBrush" />
                         </ResourceDictionary>
                         <ResourceDictionary x:Key="Dark">
-                            <SolidColorBrush x:Key="FileSelector.Pill.Added.Background" Color="#243D2A" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Added.Border" Color="#5BD36A" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Added.Text" Color="#B4EDBB" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Scanning.Background" Color="#463A12" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Scanning.Border" Color="#E6B94A" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Scanning.Text" Color="#F7E2A2" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Queued.Background" Color="#333333" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Queued.Border" Color="#808080" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Queued.Text" Color="#BEBEBE" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Red.Background" Color="#4C221E" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Red.Border" Color="#F2766A" />
-                            <SolidColorBrush x:Key="FileSelector.Pill.Red.Text" Color="#F9B8B0" />
-                            <SolidColorBrush x:Key="FileSelector.Danger.Foreground" Color="#FF99A4" />
+                            <StaticResource x:Key="FileSelector.Danger.Foreground" ResourceKey="SystemFillColorCriticalBrush" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="HighContrast">
+                            <StaticResource x:Key="FileSelector.Danger.Foreground" ResourceKey="SystemColorWindowTextColorBrush" />
                         </ResourceDictionary>
                     </ResourceDictionary.ThemeDictionaries>
+
                     <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
                     <local:StruckDecorationsConverter x:Key="StruckDecorations" />
                     <local:StruckForegroundConverter x:Key="StruckForeground" />
                     <local:NameColumnWidthConverter x:Key="NameColumnWidth" />
                 </ResourceDictionary>
             </ResourceDictionary.MergedDictionaries>
-
-            <!-- 供 StruckForegroundConverter 用 Application.Current.Resources 查找的应用级画刷 -->
-            <SolidColorBrush x:Key="FileSelector.Danger.DangerBrush" Color="#C42B1C" />
 
             <local:ColumnWidths x:Key="ColumnWidthsKey" />
 
@@ -84,8 +48,9 @@
                 <Setter Property="Background" Value="Transparent" />
             </Style>
 
-            <!-- 状态胶囊：深色细边框 + 浅色填充 + 深色文字，椭圆形 -->
+            <!-- 状态胶囊：中性底 + 语义色边框/文字，随主题自适应与 HighContrast -->
             <Style x:Key="PillStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
                 <Setter Property="CornerRadius" Value="11" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="Padding" Value="10,2" />
@@ -100,6 +65,7 @@
             <Style x:Key="CellTextStyle" TargetType="TextBlock">
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             </Style>
 
             <!-- 表头按钮：无修饰，点击切换排序 -->
@@ -129,62 +95,65 @@
 
                     <CheckBox Grid.Column="0" MinWidth="0" Width="32" VerticalAlignment="Center"
                               IsThreeState="False" IsEnabled="{Binding CanSelect}"
-                              IsChecked="{Binding SelectionState, Mode=TwoWay}" />
+                              IsChecked="{Binding SelectionState, Mode=TwoWay}"
+                              AutomationProperties.Name="{Binding Path}" />
                     <Button Grid.Column="1" Width="28" Height="28" MinWidth="0" Padding="0" VerticalAlignment="Center"
                             Background="Transparent" BorderThickness="0"
                             Visibility="{Binding HasChevron, Converter={StaticResource BoolToVisibility}}"
                             Click="ExpandButton_Click" Tag="{Binding}"
-                            ToolTipService.ToolTip="{Binding ChevronTooltip}">
-                        <FontIcon FontFamily="Segoe Fluent Icons" FontSize="10" Glyph="{Binding ChevronGlyph}"
+                            ToolTipService.ToolTip="{Binding ChevronTooltip}"
+                            AutomationProperties.Name="{Binding ChevronTooltip}">
+                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="10" Glyph="{Binding ChevronGlyph}"
                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Button>
-                    <FontIcon Grid.Column="2" FontFamily="Segoe Fluent Icons" FontSize="16" Glyph="{Binding Glyph}"
+                    <FontIcon Grid.Column="2" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="16" Glyph="{Binding Glyph}"
                               VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
-                    <!-- 名称：中段省略但保留扩展名。
-                         单个 TextBlock 宽度自适应内容，主体与扩展名连写；
-                         省略只作用于主体（Extension Run 不参与截断），
-                         窗口再宽也不会把扩展名推到右侧。 -->
+                    <!-- 名称：中段省略但保留扩展名。单个 TextBlock 宽度自适应内容，主体与扩展名连写。 -->
                     <TextBlock Grid.Column="3" Margin="8,0,12,0" VerticalAlignment="Center"
                                ToolTipService.ToolTip="{Binding Path}"
                                TextTrimming="CharacterEllipsis"
                                TextDecorations="{Binding IsStruck, Converter={StaticResource StruckDecorations}}"
                                Foreground="{Binding IsStruck, Converter={StaticResource StruckForeground}}">
                         <Run Text="{Binding Stem}" />
-
                         <Run Text="{Binding Extension}" />
                     </TextBlock>
                     <TextBlock Grid.Column="4" Style="{StaticResource CellTextStyle}" Text="{Binding TypeLabel}" />
 
-                    <!-- 状态胶囊：扫描中 / 等待中时在文字后显示 Win11 圆形加载圈 -->
+                    <!-- 状态胶囊：扫描中 / 等待中在文字后显示 Win11 圆形加载圈 -->
                     <Grid Grid.Column="5" VerticalAlignment="Center">
                         <Border Style="{StaticResource PillStyle}" Visibility="{Binding IsAdded, Converter={StaticResource BoolToVisibility}}"
-                                Background="{ThemeResource FileSelector.Pill.Added.Background}" BorderBrush="{ThemeResource FileSelector.Pill.Added.Border}">
-                            <TextBlock Style="{StaticResource PillTextStyle}" Text="{Binding StatusText}" Foreground="{ThemeResource FileSelector.Pill.Added.Text}" />
+                                BorderBrush="{ThemeResource SystemFillColorSuccessBrush}">
+                            <TextBlock Style="{StaticResource PillTextStyle}" Text="{Binding StatusText}"
+                                       Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
                         </Border>
                         <Border Style="{StaticResource PillStyle}" Visibility="{Binding IsScanning, Converter={StaticResource BoolToVisibility}}"
-                                Background="{ThemeResource FileSelector.Pill.Scanning.Background}" BorderBrush="{ThemeResource FileSelector.Pill.Scanning.Border}">
+                                BorderBrush="{ThemeResource SystemFillColorCautionBrush}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Style="{StaticResource PillTextStyle}" Text="{Binding StatusText}" Foreground="{ThemeResource FileSelector.Pill.Scanning.Text}" />
+                                <TextBlock Style="{StaticResource PillTextStyle}" Text="{Binding StatusText}"
+                                           Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                                 <ProgressRing Width="12" Height="12" MinWidth="12" MinHeight="12" IsActive="True"
-                                              Foreground="{ThemeResource FileSelector.Pill.Scanning.Border}" VerticalAlignment="Center" />
+                                              Foreground="{ThemeResource SystemFillColorCautionBrush}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource PillStyle}" Visibility="{Binding IsQueued, Converter={StaticResource BoolToVisibility}}"
-                                Background="{ThemeResource FileSelector.Pill.Queued.Background}" BorderBrush="{ThemeResource FileSelector.Pill.Queued.Border}">
+                                BorderBrush="{ThemeResource SystemFillColorNeutralBrush}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Style="{StaticResource PillTextStyle}" Text="{Binding StatusText}" Foreground="{ThemeResource FileSelector.Pill.Queued.Text}" />
+                                <TextBlock Style="{StaticResource PillTextStyle}" Text="{Binding StatusText}"
+                                           Foreground="{ThemeResource SystemFillColorNeutralBrush}" />
                                 <ProgressRing Width="12" Height="12" MinWidth="12" MinHeight="12" IsActive="True"
-                                              Foreground="{ThemeResource FileSelector.Pill.Queued.Border}" VerticalAlignment="Center" />
+                                              Foreground="{ThemeResource SystemFillColorNeutralBrush}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource PillStyle}" Visibility="{Binding IsUnsupported, Converter={StaticResource BoolToVisibility}}"
-                                Background="{ThemeResource FileSelector.Pill.Red.Background}" BorderBrush="{ThemeResource FileSelector.Pill.Red.Border}">
-                            <TextBlock Style="{StaticResource PillTextStyle}" Text="{Binding StatusText}" Foreground="{ThemeResource FileSelector.Pill.Red.Text}" />
+                                BorderBrush="{ThemeResource SystemFillColorCriticalBrush}">
+                            <TextBlock Style="{StaticResource PillTextStyle}" Text="{Binding StatusText}"
+                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                         </Border>
                         <Border Style="{StaticResource PillStyle}" Visibility="{Binding IsExcluded, Converter={StaticResource BoolToVisibility}}"
-                                Background="{ThemeResource FileSelector.Pill.Red.Background}" BorderBrush="{ThemeResource FileSelector.Pill.Red.Border}">
-                            <TextBlock Style="{StaticResource PillTextStyle}" Text="{Binding StatusText}" Foreground="{ThemeResource FileSelector.Pill.Red.Text}" />
+                                BorderBrush="{ThemeResource SystemFillColorCriticalBrush}">
+                            <TextBlock Style="{StaticResource PillTextStyle}" Text="{Binding StatusText}"
+                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                         </Border>
                     </Grid>
                 </Grid>
@@ -202,12 +171,15 @@
         </Grid.RowDefinitions>
 
         <StackPanel x:Name="Toolbar" Grid.Row="0" Orientation="Horizontal" Spacing="8">
-            <Button Content="{x:Bind local:SelectorText.PickFolders}" Click="PickFolders_Click" Style="{StaticResource AccentButtonStyle}" />
-            <Button x:Name="PickFilesButton" Content="{x:Bind local:SelectorText.PickFiles}" Click="PickFiles_Click" />
+            <Button Content="{x:Bind local:SelectorText.PickFolders}" Click="PickFolders_Click"
+                    Style="{StaticResource AccentButtonStyle}" AutomationProperties.Name="选择文件夹" />
+            <Button x:Name="PickFilesButton" Content="{x:Bind local:SelectorText.PickFiles}" Click="PickFiles_Click"
+                    AutomationProperties.Name="选择文件" />
         </StackPanel>
 
         <!-- 表头 -->
-        <Grid x:Name="Header" Grid.Row="2" Height="36" Padding="12,0,0,0" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="4,4,0,0">
+        <Grid x:Name="Header" Grid.Row="2" Height="36" Padding="12,0,0,0"
+              Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="4,4,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="32" />
                 <ColumnDefinition Width="28" />
@@ -219,26 +191,27 @@
             </Grid.ColumnDefinitions>
             <CheckBox x:Name="HeaderCheck" Grid.Column="0" MinWidth="0" Width="32" VerticalAlignment="Center" IsThreeState="True"
                       Checked="HeaderCheck_Changed" Unchecked="HeaderCheck_Changed" Indeterminate="HeaderCheck_Changed"
-                      ToolTipService.ToolTip="全选" />
+                      ToolTipService.ToolTip="{x:Bind local:SelectorText.SelectAll}"
+                      AutomationProperties.Name="全选" />
             <Button x:Name="NameHeader" Grid.Column="3" Style="{StaticResource HeaderButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                     Tag="Name" Click="Header_Click">
                 <StackPanel Orientation="Horizontal" Spacing="4">
                     <TextBlock Text="{x:Bind local:SelectorText.HeaderName}" VerticalAlignment="Center" />
-                    <FontIcon x:Name="NameSort" FontFamily="Segoe Fluent Icons" FontSize="10" VerticalAlignment="Center" />
+                    <FontIcon x:Name="NameSort" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="10" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
             <Button x:Name="TypeHeader" Grid.Column="4" Style="{StaticResource HeaderButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                     Tag="Type" Click="Header_Click">
                 <StackPanel Orientation="Horizontal" Spacing="4">
                     <TextBlock Text="{x:Bind local:SelectorText.HeaderType}" VerticalAlignment="Center" />
-                    <FontIcon x:Name="TypeSort" FontFamily="Segoe Fluent Icons" FontSize="10" VerticalAlignment="Center" />
+                    <FontIcon x:Name="TypeSort" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="10" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
             <Button x:Name="StatusHeader" Grid.Column="5" Style="{StaticResource HeaderButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                     Tag="Status" Click="Header_Click">
                 <StackPanel Orientation="Horizontal" Spacing="4">
                     <TextBlock Text="{x:Bind local:SelectorText.HeaderStatus}" VerticalAlignment="Center" />
-                    <FontIcon x:Name="StatusSort" FontFamily="Segoe Fluent Icons" FontSize="10" VerticalAlignment="Center" />
+                    <FontIcon x:Name="StatusSort" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="10" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
         </Grid>
@@ -249,7 +222,8 @@
             <ListView x:Name="List" SelectionMode="None" Padding="0" IsItemClickEnabled="False"
                       CanReorderItems="False" AllowDrop="True" DragOver="SelectorRoot_DragOver" Drop="SelectorRoot_Drop"
                       ItemTemplate="{StaticResource RowTemplate}"
-                      ItemContainerStyle="{StaticResource RowItemStyle}" />
+                      ItemContainerStyle="{StaticResource RowItemStyle}"
+                      AutomationProperties.Name="文件与文件夹列表" />
         </Grid>
     </Grid>
 </UserControl>
